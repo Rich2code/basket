@@ -3,82 +3,107 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#1a2e1f" />
+  <meta name="theme-color" content="#efeee9" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="description" content="A minimal shopping list that knows where to buy." />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <title>Basket</title>
 </head>
 <body>
   <div class="bg" aria-hidden="true"></div>
 
-  <header class="top">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <h1>Basket</h1>
-    </div>
-    <div class="top-actions">
-      <button type="button" class="icon-btn" id="shops-btn" aria-label="Where to shop">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z"/>
-          <circle cx="12" cy="10" r="2.5"/>
-        </svg>
-      </button>
-      <button type="button" class="icon-btn" id="settings-btn" aria-label="Settings">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
-          <circle cx="12" cy="12" r="3"/>
-          <path d="M12 3v2.2M12 18.8V21M4.9 6.3l1.6 1.5M17.5 16.2l1.6 1.5M3 12h2.2M18.8 12H21M4.9 17.7l1.6-1.5M17.5 7.8l1.6-1.5"/>
-        </svg>
-      </button>
-    </div>
-  </header>
-
-  <main class="shell">
-    <section class="hero-line" id="summary-line">
-      <p class="eyebrow">Your list</p>
-      <p class="summary" id="summary-text">Nothing yet — add what you need.</p>
-    </section>
-
-    <form class="add-bar" id="add-form" autocomplete="off">
-      <input
-        id="item-input"
-        name="item"
-        type="text"
-        enterkeyhint="done"
-        placeholder="Milk, eggs, pasta…"
-        maxlength="80"
-        aria-label="Add item"
-      />
-      <button type="submit" class="add-btn" aria-label="Add">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M12 5v14M5 12h14"/>
-        </svg>
-      </button>
-    </form>
-
-    <div class="list-wrap">
-      <ul class="list" id="list"></ul>
-      <div class="empty" id="empty">
-        <p>Tap above and start a list.</p>
-        <p class="empty-sub">We’ll suggest the best shop once you’ve got a few items.</p>
+  <!-- Onboarding -->
+  <div class="onboard" id="onboard" hidden>
+    <div class="onboard-card">
+      <p class="eyebrow">Welcome</p>
+      <h1 class="onboard-title" id="onboard-title">Basket</h1>
+      <p class="onboard-copy" id="onboard-copy"></p>
+      <div class="onboard-body" id="onboard-body"></div>
+      <div class="onboard-actions">
+        <button type="button" class="pill-btn ghost" id="onboard-back" hidden>Back</button>
+        <button type="button" class="pill-btn" id="onboard-next">Continue</button>
       </div>
+      <div class="onboard-dots" id="onboard-dots" aria-hidden="true"></div>
     </div>
+  </div>
 
-    <div class="dock" id="dock" hidden>
-      <button type="button" class="dock-primary" id="where-btn">
-        <span class="dock-label">Where to shop</span>
-        <span class="dock-meta" id="dock-meta">Compare your shops</span>
-      </button>
-      <button type="button" class="dock-ghost" id="clear-done-btn" hidden>Clear checked</button>
-    </div>
-  </main>
+  <div id="app">
+    <header class="top">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1>Basket</h1>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3V21.5M4.5 12H2.3M21.7 12h-2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" hidden>
+            <path d="M20 14.5A7.5 7.5 0 1 1 9.5 4 6 6 0 0 0 20 14.5Z"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="shops-btn" aria-label="Where to shop">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z"/>
+            <circle cx="12" cy="10" r="2.5"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="settings-btn" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 3v2.2M12 18.8V21M4.9 6.3l1.6 1.5M17.5 16.2l1.6 1.5M3 12h2.2M18.8 12H21M4.9 17.7l1.6-1.5M17.5 7.8l1.6-1.5"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="hero-line" id="summary-line">
+        <p class="eyebrow">Your list</p>
+        <p class="summary" id="summary-text">Nothing yet — add what you need.</p>
+      </section>
+
+      <form class="add-bar" id="add-form" autocomplete="off">
+        <input
+          id="item-input"
+          name="item"
+          type="text"
+          enterkeyhint="done"
+          placeholder="Milk, eggs, pasta…"
+          maxlength="80"
+          aria-label="Add item"
+        />
+        <button type="submit" class="add-btn" aria-label="Add">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+      </form>
+
+      <div class="list-wrap">
+        <ul class="list" id="list"></ul>
+        <div class="empty" id="empty">
+          <p>Tap above and start a list.</p>
+          <p class="empty-sub">We’ll suggest the best shop once you’ve got a few items.</p>
+        </div>
+      </div>
+
+      <div class="dock" id="dock" hidden>
+        <button type="button" class="dock-primary" id="where-btn">
+          <span class="dock-label">Where to shop</span>
+          <span class="dock-meta" id="dock-meta">Compare your shops</span>
+        </button>
+        <button type="button" class="dock-ghost" id="clear-done-btn" hidden>Clear checked</button>
+      </div>
+    </main>
+  </div>
 
   <!-- Where to shop sheet -->
   <div class="sheet" id="shops-sheet" hidden>
@@ -91,8 +116,23 @@
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </header>
-      <p class="sheet-note" id="shops-note">Demo prices for common UK groceries. Prefer your shops in Settings.</p>
+      <p class="sheet-note" id="shops-note">Demo prices. Shops beyond your max distance are skipped.</p>
       <div id="shops-content"></div>
+    </div>
+  </div>
+
+  <!-- Receipt sheet -->
+  <div class="sheet" id="receipt-sheet" hidden>
+    <button type="button" class="sheet-backdrop" data-close="receipt-sheet" aria-label="Close"></button>
+    <div class="sheet-panel sheet-panel--receipt" role="dialog" aria-labelledby="receipt-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="sheet-head">
+        <h2 id="receipt-title">Receipt</h2>
+        <button type="button" class="icon-btn" data-close="receipt-sheet" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div id="receipt-content"></div>
     </div>
   </div>
 
@@ -109,6 +149,37 @@
       </header>
 
       <section class="settings-block">
+        <h3>Appearance</h3>
+        <p class="settings-copy">Light, dark, or match your phone.</p>
+        <div class="seg" id="theme-seg" role="group" aria-label="Theme">
+          <button type="button" class="seg-btn" data-theme="light">Light</button>
+          <button type="button" class="seg-btn" data-theme="dark">Dark</button>
+          <button type="button" class="seg-btn" data-theme="system">System</button>
+        </div>
+      </section>
+
+      <section class="settings-block">
+        <h3>How far will you go?</h3>
+        <p class="settings-copy">Only recommend shops within this distance.</p>
+        <div class="seg" id="distance-seg" role="group" aria-label="Max distance">
+          <button type="button" class="seg-btn" data-km="1">1 km</button>
+          <button type="button" class="seg-btn" data-km="3">3 km</button>
+          <button type="button" class="seg-btn" data-km="5">5 km</button>
+          <button type="button" class="seg-btn" data-km="10">10 km</button>
+          <button type="button" class="seg-btn" data-km="99">Any</button>
+        </div>
+      </section>
+
+      <section class="settings-block">
+        <h3>Trip style</h3>
+        <p class="settings-copy">One shop for everything, or pick the cheapest shop per item.</p>
+        <div class="seg" id="style-seg" role="group" aria-label="Trip style">
+          <button type="button" class="seg-btn" data-style="one">One shop</button>
+          <button type="button" class="seg-btn" data-style="split">Split trip</button>
+        </div>
+      </section>
+
+      <section class="settings-block">
         <h3>Location</h3>
         <p class="settings-copy">Used to rank nearby shops. Distances are demo-estimated for now.</p>
         <button type="button" class="pill-btn" id="locate-btn">Use my location</button>
@@ -117,7 +188,7 @@
 
       <section class="settings-block">
         <h3>Your shops</h3>
-        <p class="settings-copy">Only compare shops you actually use. Leave all on to compare everything.</p>
+        <p class="settings-copy">Only compare shops you actually use.</p>
         <ul class="shop-prefs" id="shop-prefs"></ul>
       </section>
 
@@ -125,6 +196,10 @@
         <h3>Clubcards</h3>
         <p class="settings-copy">We’ll factor loyalty prices when a shop has them.</p>
         <ul class="club-prefs" id="club-prefs"></ul>
+      </section>
+
+      <section class="settings-block">
+        <button type="button" class="text-link" id="replay-onboard">Replay onboarding</button>
       </section>
 
       <p class="fine-print">Prices are sample data for the MVP — not live store prices.</p>

@@ -1,18 +1,33 @@
 (() => {
   const { shops, defaultDistances, catalog, clubMult } = window.BASKET_DATA;
-  const STORAGE_KEY = "basket.v1";
+  const STORAGE_KEY = "basket.v2";
 
   const $ = (sel, root = document) => root.querySelector(sel);
 
-  const state = load() || {
+  const defaults = () => ({
     items: [],
     preferred: Object.fromEntries(shops.map((s) => [s.id, true])),
     clubs: Object.fromEntries(shops.filter((s) => s.club).map((s) => [s.id, false])),
     location: null,
     distances: { ...defaultDistances },
-  };
+    theme: "system", // light | dark | system
+    maxKm: 5,
+    tripStyle: "one", // one | split
+    onboarded: false,
+    receiptShopId: null,
+  });
+
+  const state = migrate(load()) || defaults();
 
   const els = {
+    app: $("#app"),
+    onboard: $("#onboard"),
+    onboardTitle: $("#onboard-title"),
+    onboardCopy: $("#onboard-copy"),
+    onboardBody: $("#onboard-body"),
+    onboardNext: $("#onboard-next"),
+    onboardBack: $("#onboard-back"),
+    onboardDots: $("#onboard-dots"),
     list: $("#list"),
     empty: $("#empty"),
     form: $("#add-form"),
@@ -22,24 +37,44 @@
     dockMeta: $("#dock-meta"),
     whereBtn: $("#where-btn"),
     clearDone: $("#clear-done-btn"),
+    themeBtn: $("#theme-btn"),
     shopsBtn: $("#shops-btn"),
     settingsBtn: $("#settings-btn"),
-    shopsSheet: $("#shops-sheet"),
-    settingsSheet: $("#settings-sheet"),
     shopsContent: $("#shops-content"),
+    receiptContent: $("#receipt-content"),
     shopPrefs: $("#shop-prefs"),
     clubPrefs: $("#club-prefs"),
     locateBtn: $("#locate-btn"),
     locateStatus: $("#locate-status"),
+    themeSeg: $("#theme-seg"),
+    distanceSeg: $("#distance-seg"),
+    styleSeg: $("#style-seg"),
+    replayOnboard: $("#replay-onboard"),
+    themeColor: document.querySelector('meta[name="theme-color"]'),
   };
+
+  let onboardStep = 0;
+  let onboardDraft = null;
 
   function load() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("basket.v1");
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
+  }
+
+  function migrate(data) {
+    if (!data) return null;
+    const base = defaults();
+    return {
+      ...base,
+      ...data,
+      preferred: { ...base.preferred, ...(data.preferred || {}) },
+      clubs: { ...base.clubs, ...(data.clubs || {}) },
+      distances: { ...base.distances, ...(data.distances || {}) },
+    };
   }
 
   function save() {
@@ -54,6 +89,14 @@
     return `£${n.toFixed(2)}`;
   }
 
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
   function normalize(s) {
     return s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   }
@@ -61,10 +104,8 @@
   function matchCatalog(text) {
     const n = normalize(text);
     if (!n) return null;
-
     let best = null;
     let bestScore = 0;
-
     for (const item of catalog) {
       const names = [item.key, item.label, ...(item.aliases || [])].map(normalize);
       for (const name of names) {
@@ -81,9 +122,32 @@
     return best;
   }
 
+  function resolvedTheme() {
+    if (state.theme === "system") {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    return state.theme;
+  }
+
+  function applyTheme() {
+    const t = resolvedTheme();
+    document.documentElement.setAttribute("data-theme", t);
+    if (els.themeColor) els.themeColor.setAttribute("content", t === "dark" ? "#0e0e0c" : "#efeee9");
+    const sun = els.themeBtn.querySelector(".icon-sun");
+    const moon = els.themeBtn.querySelector(".icon-moon");
+    if (sun && moon) {
+      sun.hidden = t === "dark";
+      moon.hidden = t !== "dark";
+    }
+  }
+
   function activeShops() {
     const preferredOn = shops.filter((s) => state.preferred[s.id]);
-    return preferredOn.length ? preferredOn : shops;
+    const pool = preferredOn.length ? preferredOn : shops;
+    return pool.filter((s) => {
+      const km = state.distances[s.id] ?? defaultDistances[s.id] ?? 2;
+      return km <= state.maxKm;
+    });
   }
 
   function unitPrice(catalogItem, shopId) {
@@ -96,7 +160,6 @@
   }
 
   function travelPenalty(km) {
-    // Soft trip cost so nearby shops win ties / near-ties
     return km * 0.45;
   }
 
@@ -111,7 +174,13 @@
       else unknown.push(item);
     }
 
-    const candidates = activeShops();
+    let candidates = activeShops();
+    if (!candidates.length) {
+      // If max distance wiped everyone, fall back to preferred/all so UI isn't empty
+      const preferredOn = shops.filter((s) => state.preferred[s.id]);
+      candidates = preferredOn.length ? preferredOn : shops;
+    }
+
     const rankings = candidates.map((shop) => {
       let basket = 0;
       let covered = 0;
@@ -128,19 +197,35 @@
       const km = state.distances[shop.id] ?? defaultDistances[shop.id] ?? 2;
       const score = basket + travelPenalty(km);
       const clubOn = !!(state.clubs[shop.id] && shop.club);
+      const inRange = km <= state.maxKm;
 
-      return { shop, basket, covered, km, score, clubOn, lines };
+      return { shop, basket, covered, km, score, clubOn, lines, inRange };
     });
 
-    rankings.sort((a, b) => a.score - b.score || a.km - b.km);
+    rankings.sort((a, b) => {
+      if (a.inRange !== b.inRange) return a.inRange ? -1 : 1;
+      return a.score - b.score || a.km - b.km;
+    });
 
     const perItem = matched.map(({ item, cat }) => {
       let best = null;
       for (const shop of candidates) {
         const price = unitPrice(cat, shop.id);
         if (price == null) continue;
+        const km = state.distances[shop.id] ?? defaultDistances[shop.id] ?? 2;
+        if (km > state.maxKm) continue;
         if (!best || price < best.price) {
           best = { shop, price, clubOn: !!(state.clubs[shop.id] && shop.club) };
+        }
+      }
+      // fallback if none in range
+      if (!best) {
+        for (const shop of candidates) {
+          const price = unitPrice(cat, shop.id);
+          if (price == null) continue;
+          if (!best || price < best.price) {
+            best = { shop, price, clubOn: !!(state.clubs[shop.id] && shop.club) };
+          }
         }
       }
       return { item, cat, best };
@@ -164,9 +249,20 @@
 
       let meta = "";
       if (!item.done && cat) {
-        const row = bestById.get(item.id);
-        if (row?.best) {
-          meta = `Best at <strong>${row.best.shop.name}</strong> · ${money(row.best.price)}`;
+        if (state.tripStyle === "split") {
+          const row = bestById.get(item.id);
+          if (row?.best) {
+            meta = `Best at <strong>${row.best.shop.name}</strong> · ${money(row.best.price)}`;
+          }
+        } else {
+          const top = rec?.rankings?.find((r) => r.covered > 0);
+          const line = top?.lines?.find((l) => l.text === item.text);
+          if (top && line) {
+            meta = `At <strong>${top.shop.name}</strong> · ${money(line.price)}`;
+          } else {
+            const row = bestById.get(item.id);
+            if (row?.best) meta = `${money(row.best.price)}`;
+          }
         }
       } else if (!item.done && !cat) {
         meta = "No price match yet";
@@ -210,23 +306,18 @@
     const open = state.items.filter((i) => !i.done).length;
     const done = total - open;
 
-    if (!total) {
-      els.summary.textContent = "Nothing yet — add what you need.";
-    } else if (!open) {
-      els.summary.textContent = "All done. Nice one.";
-    } else if (done) {
-      els.summary.textContent = `${open} left · ${done} checked`;
-    } else {
-      els.summary.textContent = `${open} item${open === 1 ? "" : "s"} to get`;
-    }
+    if (!total) els.summary.textContent = "Nothing yet — add what you need.";
+    else if (!open) els.summary.textContent = "All done. Nice one.";
+    else if (done) els.summary.textContent = `${open} left · ${done} checked`;
+    else els.summary.textContent = `${open} item${open === 1 ? "" : "s"} to get`;
 
     els.dock.hidden = total === 0;
     els.clearDone.hidden = done === 0;
 
     if (open > 0) {
       const rec = buildRecommendations();
-      const top = rec.rankings[0];
-      if (top && top.covered > 0) {
+      const top = rec.rankings.find((r) => r.covered > 0);
+      if (top) {
         els.dockMeta.textContent = `${top.shop.name} looks best · ~${money(top.basket)}`;
       } else {
         els.dockMeta.textContent = "Add known groceries for price tips";
@@ -238,7 +329,7 @@
 
   function renderShopsSheet() {
     const rec = buildRecommendations();
-    const top = rec.rankings[0];
+    const top = rec.rankings.find((r) => r.covered > 0);
     const parts = [];
 
     if (!rec.openCount) {
@@ -247,7 +338,7 @@
       return;
     }
 
-    if (top && top.covered > 0) {
+    if (top) {
       parts.push(`
         <div class="rec-best">
           <p class="label">Best overall</p>
@@ -257,13 +348,17 @@
             <span>${top.km.toFixed(1)} km away</span>
             ${top.clubOn ? "<span>Clubcard on</span>" : ""}
             <span>${top.covered}/${rec.matched.length} priced</span>
+            ${!top.inRange ? "<span>Outside max distance</span>" : ""}
+          </div>
+          <div class="rec-actions">
+            <button type="button" class="pill-btn" data-receipt="${top.shop.id}">Receipt</button>
           </div>
         </div>
       `);
     }
 
-    if (rec.perItem.length) {
-      parts.push(`<p class="section-title">Per item</p><div class="rec-list">`);
+    if (state.tripStyle === "split" && rec.perItem.length) {
+      parts.push(`<p class="section-title">Per item (split trip)</p><div class="rec-list">`);
       for (const row of rec.perItem) {
         if (!row.best) continue;
         parts.push(`
@@ -280,6 +375,22 @@
         `);
       }
       parts.push(`</div>`);
+    } else if (top) {
+      parts.push(`<p class="section-title">At ${escapeHtml(top.shop.name)}</p><div class="rec-list">`);
+      for (const line of top.lines) {
+        parts.push(`
+          <div class="rec-row">
+            <div class="left">
+              <span class="name">${escapeHtml(line.text)}</span>
+              <div class="sub">${escapeHtml(line.label)}</div>
+            </div>
+            <div class="right">
+              <div class="price">${money(line.price)}</div>
+            </div>
+          </div>
+        `);
+      }
+      parts.push(`</div>`);
     }
 
     if (rec.rankings.some((r) => r.covered > 0)) {
@@ -291,9 +402,12 @@
             <span class="rank-dot" style="background:${r.shop.color}"></span>
             <div>
               <div class="rank-name">${escapeHtml(r.shop.name)}</div>
-              <div class="rank-sub">${r.km.toFixed(1)} km · ${r.covered} items${r.clubOn ? " · club" : ""}</div>
+              <div class="rank-sub">${r.km.toFixed(1)} km · ${r.covered} items${r.clubOn ? " · club" : ""}${r.inRange ? "" : " · far"}</div>
             </div>
-            <div class="rank-total">${money(r.basket)}</div>
+            <div>
+              <div class="rank-total">${money(r.basket)}</div>
+              <button type="button" class="text-link" data-receipt="${r.shop.id}" style="font-size:0.75rem">Receipt</button>
+            </div>
           </div>
         `);
       });
@@ -302,25 +416,90 @@
 
     if (rec.unknown.length) {
       const names = rec.unknown.map((u) => escapeHtml(u.text)).join(", ");
-      parts.push(`<p class="unknown-note">No demo price for: ${names}. Still on your list — just not in the compare yet.</p>`);
+      parts.push(`<p class="unknown-note">No demo price for: ${names}.</p>`);
     }
 
     if (!rec.matched.length) {
-      parts.push(`<p class="unknown-note">Try common items like milk, eggs, pasta, chicken — demo prices kick in once we recognise them.</p>`);
+      parts.push(`<p class="unknown-note">Try milk, eggs, pasta, chicken — demo prices kick in once we recognise them.</p>`);
     }
 
     els.shopsContent.innerHTML = parts.join("");
   }
 
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  function renderReceipt(shopId) {
+    const shop = shops.find((s) => s.id === shopId) || buildRecommendations().rankings[0]?.shop;
+    if (!shop) {
+      els.receiptContent.innerHTML = `<p class="unknown-note">Nothing to print yet.</p>`;
+      return;
+    }
+
+    const open = state.items.filter((i) => !i.done);
+    const lines = [];
+    let total = 0;
+    let skipped = 0;
+
+    for (const item of open) {
+      const cat = matchCatalog(item.text);
+      if (!cat) {
+        skipped += 1;
+        lines.push({ text: item.text, price: null });
+        continue;
+      }
+      const price = unitPrice(cat, shop.id);
+      if (price == null) {
+        skipped += 1;
+        lines.push({ text: item.text, price: null });
+        continue;
+      }
+      total += price;
+      lines.push({ text: cat.label, price });
+    }
+
+    const now = new Date();
+    const stamp = now.toLocaleString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const clubOn = !!(state.clubs[shop.id] && shop.club);
+    const km = state.distances[shop.id] ?? defaultDistances[shop.id] ?? 2;
+
+    const lineHtml = lines
+      .map((l) => {
+        const price = l.price == null ? "—" : money(l.price);
+        return `<li><span><span class="qty">1×</span>${escapeHtml(l.text)}</span><span>${price}</span></li>`;
+      })
+      .join("");
+
+    els.receiptContent.innerHTML = `
+      <article class="receipt">
+        <header class="receipt-head">
+          <p class="receipt-shop">${escapeHtml(shop.name)}</p>
+          <p class="receipt-meta">${escapeHtml(stamp)} · ~${km.toFixed(1)} km${clubOn ? ` · ${escapeHtml(shop.clubName || "Club")}` : ""}</p>
+        </header>
+        <ul class="receipt-lines">${lineHtml || "<li><span>Empty basket</span><span>—</span></li>"}</ul>
+        <div class="receipt-foot">
+          <div class="receipt-total"><span>TOTAL</span><span>${money(total)}</span></div>
+          ${skipped ? `<p class="receipt-meta" style="margin-top:8px">${skipped} item${skipped === 1 ? "" : "s"} without a demo price</p>` : ""}
+        </div>
+        <p class="receipt-thanks">Thank you · Basket demo</p>
+      </article>
+    `;
+  }
+
+  function setSegActive(root, attr, value) {
+    root.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.classList.toggle("is-on", btn.getAttribute(attr) === String(value));
+    });
   }
 
   function renderSettings() {
+    setSegActive(els.themeSeg, "data-theme", state.theme);
+    setSegActive(els.distanceSeg, "data-km", state.maxKm);
+    setSegActive(els.styleSeg, "data-style", state.tripStyle);
+
     els.shopPrefs.innerHTML = shops
       .map(
         (s) => `
@@ -368,14 +547,21 @@
     document.body.style.overflow = "hidden";
     if (id === "shops-sheet") renderShopsSheet();
     if (id === "settings-sheet") renderSettings();
+    if (id === "receipt-sheet") renderReceipt(state.receiptShopId);
   }
 
   function closeSheet(id) {
-    const el = document.getElementById(id);
-    el.hidden = true;
-    if ($("#shops-sheet").hidden && $("#settings-sheet").hidden) {
-      document.body.style.overflow = "";
-    }
+    document.getElementById(id).hidden = true;
+    const anyOpen = ["shops-sheet", "settings-sheet", "receipt-sheet"].some(
+      (sid) => !document.getElementById(sid).hidden
+    );
+    if (!anyOpen) document.body.style.overflow = "";
+  }
+
+  function openReceipt(shopId) {
+    state.receiptShopId = shopId;
+    save();
+    openSheet("receipt-sheet");
   }
 
   function render() {
@@ -392,7 +578,6 @@
   }
 
   function shuffleDistancesFromLocation(lat, lng) {
-    // Deterministic-ish shuffle from coords so nearby ranking feels personal without a maps API
     const seed = Math.abs(Math.sin(lat * 12.9898 + lng * 78.233) * 43758.5453);
     const next = (i) => {
       const x = Math.sin(seed + i * 19.19) * 10000;
@@ -406,7 +591,186 @@
     state.distances = distances;
   }
 
-  // Events
+  /* -------- Onboarding -------- */
+  const ONBOARD_STEPS = [
+    {
+      title: "How far will you go?",
+      copy: "We’ll only recommend shops within this distance.",
+      render() {
+        const opts = [
+          { km: 1, label: "1 km", sub: "Walking distance" },
+          { km: 3, label: "3 km", sub: "Short hop" },
+          { km: 5, label: "5 km", sub: "Normal trip" },
+          { km: 10, label: "10 km", sub: "I’ll drive" },
+          { km: 99, label: "Any distance", sub: "Show me everything" },
+        ];
+        return `<div class="choice-grid">${opts
+          .map(
+            (o) => `
+          <button type="button" class="choice${onboardDraft.maxKm === o.km ? " is-on" : ""}" data-ob-km="${o.km}">
+            ${o.label}<small>${o.sub}</small>
+          </button>`
+          )
+          .join("")}</div>`;
+      },
+      bind(root) {
+        root.querySelectorAll("[data-ob-km]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            onboardDraft.maxKm = Number(btn.dataset.obKm);
+            renderOnboard();
+          });
+        });
+      },
+      valid: () => onboardDraft.maxKm != null,
+    },
+    {
+      title: "Which shops do you use?",
+      copy: "Pick the ones you’ll actually go to. You can change this later.",
+      render() {
+        return `<div class="choice-grid">${shops
+          .map(
+            (s) => `
+          <button type="button" class="choice${onboardDraft.preferred[s.id] ? " is-on" : ""}" data-ob-shop="${s.id}">
+            ${escapeHtml(s.name)}
+          </button>`
+          )
+          .join("")}</div>`;
+      },
+      bind(root) {
+        root.querySelectorAll("[data-ob-shop]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.obShop;
+            onboardDraft.preferred[id] = !onboardDraft.preferred[id];
+            renderOnboard();
+          });
+        });
+      },
+      valid: () => Object.values(onboardDraft.preferred).some(Boolean),
+    },
+    {
+      title: "Any clubcards?",
+      copy: "We’ll use loyalty prices when they’re on.",
+      render() {
+        const clubShops = shops.filter((s) => s.club);
+        return `<div class="choice-grid">${clubShops
+          .map(
+            (s) => `
+          <button type="button" class="choice${onboardDraft.clubs[s.id] ? " is-on" : ""}" data-ob-club="${s.id}">
+            ${escapeHtml(s.name)}<small>${escapeHtml(s.clubName)}</small>
+          </button>`
+          )
+          .join("")}
+          <button type="button" class="choice" data-ob-skip-clubs>None / skip</button>
+        </div>`;
+      },
+      bind(root) {
+        root.querySelectorAll("[data-ob-club]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.obClub;
+            onboardDraft.clubs[id] = !onboardDraft.clubs[id];
+            renderOnboard();
+          });
+        });
+        root.querySelector("[data-ob-skip-clubs]")?.addEventListener("click", () => {
+          Object.keys(onboardDraft.clubs).forEach((id) => {
+            onboardDraft.clubs[id] = false;
+          });
+          finishOnboard();
+        });
+      },
+      valid: () => true,
+    },
+    {
+      title: "One shop or split?",
+      copy: "One shop = simplest trip. Split = cheapest place per item.",
+      render() {
+        return `<div class="choice-grid">
+          <button type="button" class="choice${onboardDraft.tripStyle === "one" ? " is-on" : ""}" data-ob-style="one">
+            One shop<small>Best overall basket</small>
+          </button>
+          <button type="button" class="choice${onboardDraft.tripStyle === "split" ? " is-on" : ""}" data-ob-style="split">
+            Split trip<small>Cheapest shop per item</small>
+          </button>
+        </div>`;
+      },
+      bind(root) {
+        root.querySelectorAll("[data-ob-style]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            onboardDraft.tripStyle = btn.dataset.obStyle;
+            renderOnboard();
+          });
+        });
+      },
+      valid: () => !!onboardDraft.tripStyle,
+    },
+  ];
+
+  function startOnboard(force = false) {
+    if (state.onboarded && !force) {
+      els.onboard.hidden = true;
+      return;
+    }
+    onboardStep = 0;
+    onboardDraft = {
+      maxKm: state.maxKm ?? 5,
+      preferred: { ...state.preferred },
+      clubs: { ...state.clubs },
+      tripStyle: state.tripStyle || "one",
+    };
+    // default all shops on for first-time preferred if somehow empty
+    if (!Object.values(onboardDraft.preferred).some(Boolean)) {
+      shops.forEach((s) => {
+        onboardDraft.preferred[s.id] = true;
+      });
+    }
+    els.onboard.hidden = false;
+    renderOnboard();
+  }
+
+  function renderOnboard() {
+    const step = ONBOARD_STEPS[onboardStep];
+    els.onboardTitle.textContent = step.title;
+    els.onboardCopy.textContent = step.copy;
+    els.onboardBody.innerHTML = step.render();
+    step.bind(els.onboardBody);
+    els.onboardBack.hidden = onboardStep === 0;
+    els.onboardNext.textContent = onboardStep === ONBOARD_STEPS.length - 1 ? "Done" : "Continue";
+    els.onboardNext.disabled = !step.valid();
+    els.onboardDots.innerHTML = ONBOARD_STEPS.map(
+      (_, i) => `<span class="${i === onboardStep ? "is-on" : ""}"></span>`
+    ).join("");
+  }
+
+  function finishOnboard() {
+    state.maxKm = onboardDraft.maxKm;
+    state.preferred = { ...onboardDraft.preferred };
+    state.clubs = { ...onboardDraft.clubs };
+    state.tripStyle = onboardDraft.tripStyle;
+    state.onboarded = true;
+    save();
+    els.onboard.hidden = true;
+    render();
+    renderSettings();
+  }
+
+  els.onboardNext.addEventListener("click", () => {
+    const step = ONBOARD_STEPS[onboardStep];
+    if (!step.valid()) return;
+    if (onboardStep >= ONBOARD_STEPS.length - 1) {
+      finishOnboard();
+      return;
+    }
+    onboardStep += 1;
+    renderOnboard();
+  });
+
+  els.onboardBack.addEventListener("click", () => {
+    if (onboardStep === 0) return;
+    onboardStep -= 1;
+    renderOnboard();
+  });
+
+  /* -------- Events -------- */
   els.form.addEventListener("submit", (e) => {
     e.preventDefault();
     addItem(els.input.value);
@@ -418,6 +782,15 @@
   els.shopsBtn.addEventListener("click", () => openSheet("shops-sheet"));
   els.settingsBtn.addEventListener("click", () => openSheet("settings-sheet"));
 
+  els.themeBtn.addEventListener("click", () => {
+    const order = ["light", "dark", "system"];
+    const i = order.indexOf(state.theme);
+    state.theme = order[(i + 1) % order.length];
+    save();
+    applyTheme();
+    if (!document.getElementById("settings-sheet").hidden) renderSettings();
+  });
+
   els.clearDone.addEventListener("click", () => {
     state.items = state.items.filter((i) => !i.done);
     save();
@@ -426,6 +799,12 @@
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => closeSheet(btn.dataset.close));
+  });
+
+  els.shopsContent.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-receipt]");
+    if (!btn) return;
+    openReceipt(btn.dataset.receipt);
   });
 
   els.shopPrefs.addEventListener("click", (e) => {
@@ -446,6 +825,38 @@
     save();
     t.setAttribute("aria-checked", state.clubs[id] ? "true" : "false");
     renderSummary();
+  });
+
+  els.themeSeg.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-theme]");
+    if (!btn) return;
+    state.theme = btn.dataset.theme;
+    save();
+    applyTheme();
+    renderSettings();
+  });
+
+  els.distanceSeg.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-km]");
+    if (!btn) return;
+    state.maxKm = Number(btn.dataset.km);
+    save();
+    renderSettings();
+    renderSummary();
+  });
+
+  els.styleSeg.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-style]");
+    if (!btn) return;
+    state.tripStyle = btn.dataset.style;
+    save();
+    renderSettings();
+    render();
+  });
+
+  els.replayOnboard.addEventListener("click", () => {
+    closeSheet("settings-sheet");
+    startOnboard(true);
   });
 
   els.locateBtn.addEventListener("click", () => {
@@ -469,13 +880,18 @@
     );
   });
 
-  // PWA
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (state.theme === "system") applyTheme();
+  });
+
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     });
   }
 
+  applyTheme();
+  startOnboard();
   render();
   renderSettings();
 })();
