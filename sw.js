@@ -1,4 +1,4 @@
-const CACHE = "basket-v6";
+const CACHE = "basket-v7";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,8 @@ const ASSETS = [
   "./app.js",
   "./data.js",
   "./map-range.js",
+  "./sync.js",
+  "./config.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
 ];
@@ -29,7 +31,6 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   const path = url.pathname;
-  // App shell: network-first so deploys aren't stuck behind an old SW cache
   const isShell =
     path.endsWith("/") ||
     path.endsWith(".html") ||

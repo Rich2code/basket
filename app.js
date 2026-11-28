@@ -26,6 +26,9 @@
     tripStyle: "one",
     onboarded: false,
     receiptShopId: null,
+    clientId: null,
+    displayName: "",
+    roomId: null,
   });
 
   const els = {
@@ -56,9 +59,21 @@
     styleSeg: $("#style-seg"),
     settingsMapRange: $("#settings-map-range"),
     resetFreshBtn: $("#reset-fresh-btn"),
+    inviteBtn: $("#invite-btn"),
+    inviteContent: $("#invite-content"),
+    collabLine: $("#collab-line"),
+    listEyebrow: $("#list-eyebrow"),
+    displayNameInput: $("#display-name-input"),
+    syncStatusCopy: $("#sync-status-copy"),
+    openInviteBtn: $("#open-invite-btn"),
+    leaveListBtn: $("#leave-list-btn"),
     themeColor: document.querySelector('meta[name="theme-color"]'),
     onboardCard: document.querySelector(".onboard-card"),
   };
+
+  let collabMembers = [];
+  let collabStatus = { message: "Solo list", kind: "info" };
+  let inviteBusy = false;
 
   let onboardStep = 0;
   let onboardDraft = null;
@@ -101,6 +116,8 @@
         text: String(it.text).trim().replace(/\s+/g, " ").slice(0, 80),
         done: !!it.done,
         createdAt: Number(it.createdAt) || Date.now(),
+        createdBy: typeof it.createdBy === "string" ? it.createdBy : null,
+        createdByName: typeof it.createdByName === "string" ? it.createdByName : null,
       }));
   }
 
@@ -144,6 +161,14 @@
         ? src.receiptShopId
         : null;
 
+    const clientId =
+      typeof src.clientId === "string" && src.clientId.trim()
+        ? src.clientId.trim().slice(0, 40)
+        : null;
+    const displayName =
+      typeof src.displayName === "string" ? src.displayName.trim().slice(0, 24) : "";
+    const roomId = typeof src.roomId === "string" && src.roomId.trim() ? src.roomId.trim() : null;
+
     return {
       items: sanitizeItems(src.items),
       preferred,
@@ -156,6 +181,9 @@
       tripStyle,
       onboarded: !!src.onboarded,
       receiptShopId,
+      clientId,
+      displayName,
+      roomId,
     };
   }
 
@@ -180,7 +208,202 @@
 
   // Boot: load → sanitize → persist so we always own a clean v3 blob
   const state = sanitize(load() || defaults());
+  if (!state.clientId) state.clientId = `c_${uid()}`;
   save();
+
+  function isLive() {
+    return !!window.BasketSync?.isLive?.();
+  }
+
+  function publishLive() {
+    if (!isLive() || window.BasketSync.isApplyingRemote()) return;
+    window.BasketSync.publishItems(state.items);
+  }
+
+  function updateCollabChrome() {
+    const live = isLive();
+    const names = collabMembers.map((m) => m.name).filter(Boolean);
+    if (els.listEyebrow) {
+      els.listEyebrow.textContent = live ? "Shared list" : "Your list";
+    }
+    if (els.collabLine) {
+      if (live) {
+        els.collabLine.hidden = false;
+        const people = names.length ? names.join(" · ") : "Connecting…";
+        els.collabLine.textContent = `${people} · ${collabStatus.message || "Live"}`;
+      } else {
+        els.collabLine.hidden = true;
+        els.collabLine.textContent = "";
+      }
+    }
+    if (els.syncStatusCopy) {
+      els.syncStatusCopy.textContent = live
+        ? `Live invite · ${collabStatus.message || "connected"}`
+        : "Solo on this device — tap Invite to share live.";
+    }
+    if (els.leaveListBtn) els.leaveListBtn.hidden = !live;
+    if (els.displayNameInput && document.activeElement !== els.displayNameInput) {
+      els.displayNameInput.value = state.displayName || "";
+    }
+  }
+
+  async function startInvite() {
+    if (inviteBusy) return;
+    const nameInput = $("#invite-name", els.inviteContent);
+    const name = (nameInput?.value || state.displayName || "Host").trim().slice(0, 24) || "Host";
+    state.displayName = name;
+    save();
+    inviteBusy = true;
+    collabStatus = { message: "Starting invite…", kind: "info" };
+    renderInvite();
+    try {
+      const res = await window.BasketSync.startHost({ clientId: state.clientId, name });
+      state.roomId = res.roomId;
+      save();
+      collabStatus = { message: "Invite link ready — keep this tab open", kind: "info" };
+      updateCollabChrome();
+      renderInvite();
+    } catch (err) {
+      collabStatus = { message: err?.message || "Couldn’t start invite", kind: "error" };
+      renderInvite();
+    } finally {
+      inviteBusy = false;
+    }
+  }
+
+  let pendingJoinId = null;
+
+  function renderInvite() {
+    if (!els.inviteContent) return;
+    const live = isLive();
+    const roomId = window.BasketSync?.getRoomId?.() || state.roomId;
+    const url = roomId ? window.BasketSync.inviteUrl(roomId) : "";
+    const role = window.BasketSync?.getRole?.();
+
+    // Guest landing: confirm name then join
+    if (pendingJoinId && !live) {
+      els.inviteContent.innerHTML = `
+        <p class="settings-copy">You’ve been invited to a live Basket list.</p>
+        <label class="field-label" for="invite-name">Your name</label>
+        <input class="text-input" id="invite-name" type="text" maxlength="24" value="${escapeHtml(state.displayName || "")}" placeholder="e.g. Alex" />
+        <div class="invite-actions">
+          <button type="button" class="pill-btn" id="invite-join-btn"${inviteBusy ? " disabled" : ""}>Join list</button>
+        </div>
+        <p class="fine-print">The host needs to keep their Basket tab open.</p>
+        <p class="settings-status" id="invite-status">${escapeHtml(collabStatus.message || "")}</p>
+      `;
+      $("#invite-join-btn", els.inviteContent)?.addEventListener("click", () => confirmJoin());
+      return;
+    }
+
+    if (!live) {
+      els.inviteContent.innerHTML = `
+        <p class="settings-copy">Create a live invite link. Friends open it and share the same list while you keep this tab open.</p>
+        <label class="field-label" for="invite-name">Your name</label>
+        <input class="text-input" id="invite-name" type="text" maxlength="24" value="${escapeHtml(state.displayName || "")}" placeholder="e.g. Rich" />
+        <div class="invite-actions">
+          <button type="button" class="pill-btn" id="invite-start-btn"${inviteBusy ? " disabled" : ""}>Create invite link</button>
+        </div>
+        <p class="fine-print">No accounts. Works peer-to-peer. Everyone should keep Basket open while shopping.</p>
+        <p class="settings-status" id="invite-status">${escapeHtml(collabStatus.message || "")}</p>
+      `;
+      $("#invite-start-btn", els.inviteContent)?.addEventListener("click", () => startInvite());
+      return;
+    }
+
+    const memberHtml = collabMembers.length
+      ? `<ul class="member-list">${collabMembers
+          .map((m) => `<li>${escapeHtml(m.name || "Friend")}${m.clientId === state.clientId ? " (you)" : ""}</li>`)
+          .join("")}</ul>`
+      : "";
+
+    els.inviteContent.innerHTML = `
+      <p class="settings-copy">${role === "host" ? "You’re hosting. Keep this tab open." : "You’re on a live shared list."}</p>
+      <label class="field-label">Invite link</label>
+      <div class="invite-link-row">
+        <input class="text-input" id="invite-link" type="text" readonly value="${escapeHtml(url)}" />
+        <button type="button" class="pill-btn" id="invite-copy-btn">Copy</button>
+      </div>
+      ${memberHtml}
+      <p class="settings-status">${escapeHtml(collabStatus.message || "Live")}</p>
+      <div class="invite-actions">
+        <button type="button" class="pill-btn ghost" id="invite-leave-btn">Leave / stop sharing</button>
+      </div>
+    `;
+    $("#invite-copy-btn", els.inviteContent)?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        collabStatus = { message: "Link copied", kind: "info" };
+        renderInvite();
+      } catch {
+        $("#invite-link", els.inviteContent)?.select();
+      }
+    });
+    $("#invite-leave-btn", els.inviteContent)?.addEventListener("click", () => leaveInvite());
+  }
+
+  async function confirmJoin() {
+    if (!pendingJoinId || inviteBusy) return;
+    const nameInput = $("#invite-name", els.inviteContent);
+    const name = (nameInput?.value || state.displayName || "Friend").trim().slice(0, 24) || "Friend";
+    state.displayName = name;
+    save();
+    inviteBusy = true;
+    collabStatus = { message: "Joining…", kind: "info" };
+    renderInvite();
+    try {
+      const res = await window.BasketSync.joinHost(pendingJoinId, {
+        clientId: state.clientId,
+        name: state.displayName,
+      });
+      pendingJoinId = null;
+      state.roomId = res.roomId;
+      save();
+      collabStatus = { message: "Joined live list", kind: "info" };
+      updateCollabChrome();
+      renderInvite();
+      render();
+    } catch (err) {
+      collabStatus = { message: err?.message || "Join failed", kind: "error" };
+      renderInvite();
+    } finally {
+      inviteBusy = false;
+    }
+  }
+
+  async function joinFromQuery() {
+    const params = new URLSearchParams(location.search);
+    const joinId = params.get("join");
+    if (!joinId || !window.BasketSync) return;
+    pendingJoinId = joinId;
+    try {
+      history.replaceState({}, "", location.pathname + location.hash);
+    } catch {
+      /* ignore */
+    }
+    collabStatus = { message: "Enter your name to join", kind: "info" };
+    // Skip / finish blocking onboarding for invitees
+    if (!state.onboarded) {
+      state.onboarded = true;
+      save();
+      els.onboard.hidden = true;
+      els.onboard.setAttribute("aria-hidden", "true");
+    }
+    openSheet("invite-sheet");
+    renderInvite();
+  }
+
+  function leaveInvite() {
+    window.BasketSync?.leave?.();
+    pendingJoinId = null;
+    state.roomId = null;
+    collabMembers = [];
+    collabStatus = { message: "Solo list", kind: "info" };
+    save();
+    updateCollabChrome();
+    renderInvite();
+    render();
+  }
 
   function uid() {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -239,6 +462,7 @@
   }
 
   function resetFresh() {
+    leaveInvite();
     if (settingsMap) {
       settingsMap.destroy();
       settingsMap = null;
@@ -255,9 +479,12 @@
       /* ignore */
     }
     replaceState(defaults());
+    if (!state.clientId) state.clientId = `c_${uid()}`;
+    save();
     applyTheme();
     closeSheet("settings-sheet");
     closeSheet("receipt-sheet");
+    closeSheet("invite-sheet");
     render();
     startOnboard(true);
   }
@@ -460,6 +687,9 @@
       } else if (!item.done && !cat) {
         meta = "No price match yet";
       }
+      if (!item.done && item.createdByName && isLive()) {
+        meta = meta ? `${meta} · ${escapeHtml(item.createdByName)}` : escapeHtml(item.createdByName);
+      }
 
       li.innerHTML = `
         <button type="button" class="check" aria-label="${item.done ? "Mark not done" : "Mark done"}" data-act="toggle">
@@ -482,10 +712,12 @@
         if (act === "toggle") {
           item.done = !item.done;
           save();
+          publishLive();
           render();
         } else if (act === "delete") {
           state.items = state.items.filter((x) => x.id !== item.id);
           save();
+          publishLive();
           render();
         }
       });
@@ -736,17 +968,19 @@
     document.body.style.overflow = "hidden";
     if (id === "settings-sheet") {
       renderSettings();
+      updateCollabChrome();
       requestAnimationFrame(() => settingsMap?.invalidate());
     }
     if (id === "receipt-sheet") renderReceipt(state.receiptShopId);
+    if (id === "invite-sheet") renderInvite();
   }
 
   function closeSheet(id) {
     const el = document.getElementById(id);
     if (!el) return;
     el.hidden = true;
-    const anyOpen = ["settings-sheet", "receipt-sheet"].some(
-      (sid) => !document.getElementById(sid).hidden
+    const anyOpen = ["settings-sheet", "receipt-sheet", "invite-sheet"].some(
+      (sid) => !document.getElementById(sid)?.hidden
     );
     if (!anyOpen) document.body.style.overflow = "";
   }
@@ -766,13 +1000,22 @@
   function render() {
     renderList();
     renderSummary();
+    updateCollabChrome();
   }
 
   function addItem(text) {
     const trimmed = text.trim().replace(/\s+/g, " ");
     if (!trimmed) return;
-    state.items.unshift({ id: uid(), text: trimmed, done: false, createdAt: Date.now() });
+    state.items.unshift({
+      id: uid(),
+      text: trimmed,
+      done: false,
+      createdAt: Date.now(),
+      createdBy: state.clientId,
+      createdByName: state.displayName || null,
+    });
     save();
+    publishLive();
     render();
   }
 
@@ -1015,10 +1258,18 @@
   els.whereBtn.addEventListener("click", () => openBestReceipt());
   els.shopsBtn.addEventListener("click", () => openBestReceipt());
   els.settingsBtn.addEventListener("click", () => openSheet("settings-sheet"));
+  els.inviteBtn?.addEventListener("click", () => openSheet("invite-sheet"));
+  els.openInviteBtn?.addEventListener("click", () => openSheet("invite-sheet"));
+  els.leaveListBtn?.addEventListener("click", () => leaveInvite());
+  els.displayNameInput?.addEventListener("change", () => {
+    state.displayName = els.displayNameInput.value.trim().slice(0, 24);
+    save();
+  });
 
   els.clearDone.addEventListener("click", () => {
     state.items = state.items.filter((i) => !i.done);
     save();
+    publishLive();
     render();
   });
 
@@ -1094,8 +1345,33 @@
     });
   }
 
+  if (window.BasketSync) {
+    window.BasketSync.setHandlers({
+      getItems: () => state.items,
+      onItems: (items) => {
+        state.items = sanitizeItems(items);
+        save();
+        render();
+      },
+      onMembers: (list) => {
+        collabMembers = Array.isArray(list) ? list : [];
+        updateCollabChrome();
+        if (!document.getElementById("invite-sheet")?.hidden) renderInvite();
+      },
+      onStatus: (info) => {
+        collabStatus = info || collabStatus;
+        updateCollabChrome();
+        if (!document.getElementById("invite-sheet")?.hidden) renderInvite();
+      },
+    });
+  }
+
   applyTheme();
   startOnboard();
   render();
+  // Join invite links after first paint
+  setTimeout(() => {
+    joinFromQuery().catch(() => {});
+  }, 50);
   // Don't init the settings map until Settings opens (hidden Leaflet maps break sizing)
 })();

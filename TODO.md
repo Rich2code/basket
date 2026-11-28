@@ -5,9 +5,11 @@ Working list for Richard + Cursor. Check items off as we ship them.
 ## Now / next
 
 - [ ] **Navigate to shop** — button that opens maps/directions to the recommended (or chosen) shop
+- [ ] **Autocorrect** — suggest / fix item names against the grocery catalog while typing
 - [ ] Live / better price data (beyond demo catalog)
 - [ ] Real shop distances (Maps / Places), not demo km
-- [ ] Share list with someone else
+- [x] Share list with someone else (PeerJS invite links + live sync)
+- [ ] Durable cloud sync later (optional; invites work without accounts now)
 - [ ] Rename repo / brand if Basket doesn’t stick
 
 ## Done
