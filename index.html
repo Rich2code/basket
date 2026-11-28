@@ -90,37 +90,24 @@
 
       <div class="dock" id="dock" hidden>
         <button type="button" class="dock-primary" id="where-btn">
-          <span class="dock-label">Where to shop</span>
-          <span class="dock-meta" id="dock-meta">Compare your shops</span>
+          <span class="dock-label">Receipt</span>
+          <span class="dock-meta" id="dock-meta">See your basket total</span>
         </button>
         <button type="button" class="dock-ghost" id="clear-done-btn" hidden>Clear checked</button>
       </div>
     </main>
   </div>
 
-  <!-- Where to shop sheet -->
-  <div class="sheet" id="shops-sheet" hidden>
-    <button type="button" class="sheet-backdrop" data-close="shops-sheet" aria-label="Close"></button>
-    <div class="sheet-panel" role="dialog" aria-labelledby="shops-title">
-      <div class="sheet-handle" aria-hidden="true"></div>
-      <header class="sheet-head">
-        <h2 id="shops-title">Where to shop</h2>
-        <button type="button" class="icon-btn" data-close="shops-sheet" aria-label="Close">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </button>
-      </header>
-      <p class="sheet-note" id="shops-note">Demo prices. Shops beyond your max distance are skipped.</p>
-      <div id="shops-content"></div>
-    </div>
-  </div>
-
-  <!-- Receipt sheet -->
+  <!-- Receipt sheet (main compare view) -->
   <div class="sheet" id="receipt-sheet" hidden>
     <button type="button" class="sheet-backdrop" data-close="receipt-sheet" aria-label="Close"></button>
     <div class="sheet-panel sheet-panel--receipt" role="dialog" aria-labelledby="receipt-title">
       <div class="sheet-handle" aria-hidden="true"></div>
-      <header class="sheet-head">
-        <h2 id="receipt-title">Receipt</h2>
+      <header class="sheet-head sheet-head--receipt">
+        <div>
+          <p class="eyebrow" id="receipt-title">Receipt</p>
+          <p class="sheet-note sheet-note--tight">Tap the shop name to compare</p>
+        </div>
         <button type="button" class="icon-btn" data-close="receipt-sheet" aria-label="Close">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>

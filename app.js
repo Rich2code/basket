@@ -41,7 +41,6 @@
     clearDone: $("#clear-done-btn"),
     shopsBtn: $("#shops-btn"),
     settingsBtn: $("#settings-btn"),
-    shopsContent: $("#shops-content"),
     receiptContent: $("#receipt-content"),
     shopPrefs: $("#shop-prefs"),
     clubPrefs: $("#club-prefs"),
@@ -173,7 +172,6 @@
     Object.assign(state, fresh);
     applyTheme();
     closeSheet("settings-sheet");
-    closeSheet("shops-sheet");
     closeSheet("receipt-sheet");
     render();
     startOnboard(true);
@@ -423,7 +421,7 @@
       const rec = buildRecommendations();
       const top = rec.rankings.find((r) => r.covered > 0);
       if (top) {
-        els.dockMeta.textContent = `${top.shop.name} looks best · ~${money(top.basket)}`;
+        els.dockMeta.textContent = `${top.shop.name} · ~${money(top.basket)} · tap for receipt`;
       } else {
         els.dockMeta.textContent = "Add known groceries for price tips";
       }
@@ -432,109 +430,16 @@
     }
   }
 
-  function renderShopsSheet() {
-    const rec = buildRecommendations();
-    const top = rec.rankings.find((r) => r.covered > 0);
-    const parts = [];
-
-    if (!rec.openCount) {
-      parts.push(`<p class="unknown-note">Nothing left on the list. Add items to compare shops.</p>`);
-      els.shopsContent.innerHTML = parts.join("");
-      return;
-    }
-
-    if (top) {
-      parts.push(`
-        <div class="rec-best">
-          <p class="label">Best overall</p>
-          <p class="shop-name">${escapeHtml(top.shop.name)}</p>
-          <div class="totals">
-            <span>Basket <strong>${money(top.basket)}</strong></span>
-            <span>${top.km.toFixed(1)} km away</span>
-            ${top.clubOn ? "<span>Clubcard on</span>" : ""}
-            <span>${top.covered}/${rec.matched.length} priced</span>
-            ${!top.inRange ? "<span>Outside max distance</span>" : ""}
-          </div>
-          <div class="rec-actions">
-            <button type="button" class="pill-btn" data-receipt="${top.shop.id}">Receipt</button>
-          </div>
-        </div>
-      `);
-    }
-
-    if (state.tripStyle === "split" && rec.perItem.length) {
-      parts.push(`<p class="section-title">Per item (split trip)</p><div class="rec-list">`);
-      for (const row of rec.perItem) {
-        if (!row.best) continue;
-        parts.push(`
-          <div class="rec-row">
-            <div class="left">
-              <span class="name">${escapeHtml(row.item.text)}</span>
-              <div class="sub">${escapeHtml(row.cat.label)}</div>
-            </div>
-            <div class="right">
-              <div class="price">${money(row.best.price)}</div>
-              <span class="badge">${escapeHtml(row.best.shop.name)}${row.best.clubOn ? " · club" : ""}</span>
-            </div>
-          </div>
-        `);
-      }
-      parts.push(`</div>`);
-    } else if (top) {
-      parts.push(`<p class="section-title">At ${escapeHtml(top.shop.name)}</p><div class="rec-list">`);
-      for (const line of top.lines) {
-        parts.push(`
-          <div class="rec-row">
-            <div class="left">
-              <span class="name">${escapeHtml(line.text)}</span>
-              <div class="sub">${escapeHtml(line.label)}</div>
-            </div>
-            <div class="right">
-              <div class="price">${money(line.price)}</div>
-            </div>
-          </div>
-        `);
-      }
-      parts.push(`</div>`);
-    }
-
-    if (rec.rankings.some((r) => r.covered > 0)) {
-      parts.push(`<p class="section-title">All shops</p><div class="shop-rank">`);
-      rec.rankings.forEach((r, i) => {
-        if (!r.covered) return;
-        parts.push(`
-          <div class="rank-card${i === 0 ? " is-top" : ""}">
-            <span class="rank-dot" style="background:${r.shop.color}"></span>
-            <div>
-              <div class="rank-name">${escapeHtml(r.shop.name)}</div>
-              <div class="rank-sub">${r.km.toFixed(1)} km · ${r.covered} items${r.clubOn ? " · club" : ""}${r.inRange ? "" : " · far"}</div>
-            </div>
-            <div>
-              <div class="rank-total">${money(r.basket)}</div>
-              <button type="button" class="text-link" data-receipt="${r.shop.id}" style="font-size:0.75rem">Receipt</button>
-            </div>
-          </div>
-        `);
-      });
-      parts.push(`</div>`);
-    }
-
-    if (rec.unknown.length) {
-      const names = rec.unknown.map((u) => escapeHtml(u.text)).join(", ");
-      parts.push(`<p class="unknown-note">No demo price for: ${names}.</p>`);
-    }
-
-    if (!rec.matched.length) {
-      parts.push(`<p class="unknown-note">Try milk, eggs, pasta, chicken — demo prices kick in once we recognise them.</p>`);
-    }
-
-    els.shopsContent.innerHTML = parts.join("");
-  }
-
   function renderReceipt(shopId) {
-    const shop = shops.find((s) => s.id === shopId) || buildRecommendations().rankings[0]?.shop;
-    if (!shop) {
-      els.receiptContent.innerHTML = `<p class="unknown-note">Nothing to print yet.</p>`;
+    const rec = buildRecommendations();
+    const ranked = rec.rankings.filter((r) => r.covered > 0);
+    const shop =
+      shops.find((s) => s.id === shopId) ||
+      ranked[0]?.shop ||
+      null;
+
+    if (!shop || !rec.openCount) {
+      els.receiptContent.innerHTML = `<p class="unknown-note">Add a few items to your list first — then your receipt shows up here.</p>`;
       return;
     }
 
@@ -586,6 +491,35 @@
     });
     const clubOn = !!(state.clubs[shop.id] && shop.club);
     const km = state.distances[shop.id] ?? defaultDistances[shop.id] ?? 2;
+    const bestId = ranked[0]?.shop.id;
+    const vsBest =
+      bestId && bestId !== shop.id
+        ? ranked[0].basket
+        : null;
+    const extraVsBest =
+      vsBest != null ? +(total - vsBest).toFixed(2) : 0;
+
+    const menuHtml = ranked
+      .map((r, i) => {
+        const selected = r.shop.id === shop.id;
+        const delta = +(r.basket - (ranked[0]?.basket || 0)).toFixed(2);
+        const deltaLabel = i === 0 ? "best" : delta > 0 ? `+${money(delta)}` : money(delta);
+        return `
+          <button type="button" class="shop-menu-item${selected ? " is-on" : ""}" data-pick-shop="${r.shop.id}" role="option" aria-selected="${selected}">
+            <span class="shop-menu-left">
+              <span class="rank-dot" style="background:${r.shop.color}"></span>
+              <span>
+                <strong>${escapeHtml(r.shop.name)}</strong>
+                <small>${r.km.toFixed(1)} km${r.clubOn ? " · club" : ""}</small>
+              </span>
+            </span>
+            <span class="shop-menu-right">
+              <strong>${money(r.basket)}</strong>
+              <small>${deltaLabel}</small>
+            </span>
+          </button>`;
+      })
+      .join("");
 
     const lineHtml = lines
       .map((l) => {
@@ -615,11 +549,30 @@
           </div>`
         : `<div class="receipt-save"><p class="receipt-save-title">Best prices in range for this basket</p></div>`;
 
+    const vsBestHtml =
+      extraVsBest > 0.004
+        ? `<p class="receipt-vs">£${extraVsBest.toFixed(2)} more than ${escapeHtml(ranked[0].shop.name)}</p>`
+        : shop.id === bestId
+          ? `<p class="receipt-vs is-best">Best overall in your range</p>`
+          : "";
+
     els.receiptContent.innerHTML = `
+      <div class="shop-switch">
+        <button type="button" class="shop-switch-btn" id="shop-switch-btn" aria-expanded="false" aria-haspopup="listbox">
+          <span class="shop-switch-name">${escapeHtml(shop.name)}</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="shop-menu" id="shop-menu" role="listbox" hidden>
+          <p class="shop-menu-label">Compare shops</p>
+          ${menuHtml || `<p class="unknown-note">No priced shops in range.</p>`}
+        </div>
+      </div>
+
       <article class="receipt">
         <header class="receipt-head">
           <p class="receipt-shop">${escapeHtml(shop.name)}</p>
           <p class="receipt-meta">${escapeHtml(stamp)} · ~${km.toFixed(1)} km${clubOn ? ` · ${escapeHtml(shop.clubName || "Club")}` : ""}</p>
+          ${vsBestHtml}
         </header>
         <ul class="receipt-lines">${lineHtml || "<li><span>Empty basket</span><span>—</span></li>"}</ul>
         <div class="receipt-foot">
@@ -688,9 +641,9 @@
 
   function openSheet(id) {
     const el = document.getElementById(id);
+    if (!el) return;
     el.hidden = false;
     document.body.style.overflow = "hidden";
-    if (id === "shops-sheet") renderShopsSheet();
     if (id === "settings-sheet") {
       renderSettings();
       requestAnimationFrame(() => settingsMap?.invalidate());
@@ -699,15 +652,23 @@
   }
 
   function closeSheet(id) {
-    document.getElementById(id).hidden = true;
-    const anyOpen = ["shops-sheet", "settings-sheet", "receipt-sheet"].some(
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.hidden = true;
+    const anyOpen = ["settings-sheet", "receipt-sheet"].some(
       (sid) => !document.getElementById(sid).hidden
     );
     if (!anyOpen) document.body.style.overflow = "";
   }
 
+  function openBestReceipt() {
+    const rec = buildRecommendations();
+    const top = rec.rankings.find((r) => r.covered > 0);
+    openReceipt(top?.shop.id || state.receiptShopId || null);
+  }
+
   function openReceipt(shopId) {
-    state.receiptShopId = shopId;
+    state.receiptShopId = shopId || null;
     save();
     openSheet("receipt-sheet");
   }
@@ -952,8 +913,8 @@
     els.input.focus();
   });
 
-  els.whereBtn.addEventListener("click", () => openSheet("shops-sheet"));
-  els.shopsBtn.addEventListener("click", () => openSheet("shops-sheet"));
+  els.whereBtn.addEventListener("click", () => openBestReceipt());
+  els.shopsBtn.addEventListener("click", () => openBestReceipt());
   els.settingsBtn.addEventListener("click", () => openSheet("settings-sheet"));
 
   els.clearDone.addEventListener("click", () => {
@@ -966,10 +927,19 @@
     btn.addEventListener("click", () => closeSheet(btn.dataset.close));
   });
 
-  els.shopsContent.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-receipt]");
-    if (!btn) return;
-    openReceipt(btn.dataset.receipt);
+  els.receiptContent.addEventListener("click", (e) => {
+    const toggle = e.target.closest("#shop-switch-btn");
+    if (toggle) {
+      const menu = $("#shop-menu", els.receiptContent);
+      const open = menu?.hidden;
+      if (menu) menu.hidden = !open;
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      return;
+    }
+    const pick = e.target.closest("[data-pick-shop]");
+    if (pick) {
+      openReceipt(pick.dataset.pickShop);
+    }
   });
 
   els.shopPrefs.addEventListener("click", (e) => {
