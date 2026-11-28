@@ -42,14 +42,6 @@
         <h1>Basket</h1>
       </div>
       <div class="top-actions">
-        <button type="button" class="icon-btn" id="theme-btn" aria-label="Toggle theme">
-          <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
-            <circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3V21.5M4.5 12H2.3M21.7 12h-2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"/>
-          </svg>
-          <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" hidden>
-            <path d="M20 14.5A7.5 7.5 0 1 1 9.5 4 6 6 0 0 0 20 14.5Z"/>
-          </svg>
-        </button>
         <button type="button" class="icon-btn" id="shops-btn" aria-label="Where to shop">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z"/>
@@ -57,9 +49,9 @@
           </svg>
         </button>
         <button type="button" class="icon-btn" id="settings-btn" aria-label="Settings">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M12 3v2.2M12 18.8V21M4.9 6.3l1.6 1.5M17.5 16.2l1.6 1.5M3 12h2.2M18.8 12H21M4.9 17.7l1.6-1.5M17.5 7.8l1.6-1.5"/>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/>
+            <path d="M19.4 13.5v-3l1.6-1.2-1.5-2.6-2 .5a6.8 6.8 0 0 0-1.5-.9L15.6 4h-3.2l-.4 2.3a6.8 6.8 0 0 0-1.5.9l-2-.5-1.5 2.6L8.6 10.5v3l-1.6 1.2 1.5 2.6 2-.5c.47.37.98.67 1.5.9l.4 2.3h3.2l.4-2.3c.52-.23 1.03-.53 1.5-.9l2 .5 1.5-2.6-1.6-1.2Z"/>
           </svg>
         </button>
       </div>
@@ -188,7 +180,9 @@
       </section>
 
       <section class="settings-block">
-        <button type="button" class="text-link" id="replay-onboard">Replay onboarding</button>
+        <h3>Dev</h3>
+        <p class="settings-copy">Wipe list, prefs, and location, then run onboarding from scratch.</p>
+        <button type="button" class="pill-btn ghost" id="reset-fresh-btn">Start fresh</button>
       </section>
 
       <p class="fine-print">Prices are sample data for the MVP — not live store prices.</p>

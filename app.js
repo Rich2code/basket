@@ -39,7 +39,6 @@
     dockMeta: $("#dock-meta"),
     whereBtn: $("#where-btn"),
     clearDone: $("#clear-done-btn"),
-    themeBtn: $("#theme-btn"),
     shopsBtn: $("#shops-btn"),
     settingsBtn: $("#settings-btn"),
     shopsContent: $("#shops-content"),
@@ -50,7 +49,7 @@
     themeSeg: $("#theme-seg"),
     styleSeg: $("#style-seg"),
     settingsMapRange: $("#settings-map-range"),
-    replayOnboard: $("#replay-onboard"),
+    resetFreshBtn: $("#reset-fresh-btn"),
     themeColor: document.querySelector('meta[name="theme-color"]'),
     onboardCard: document.querySelector(".onboard-card"),
   };
@@ -149,14 +148,35 @@
     const t = resolvedTheme();
     document.documentElement.setAttribute("data-theme", t);
     if (els.themeColor) els.themeColor.setAttribute("content", t === "dark" ? "#0e0e0c" : "#efeee9");
-    const sun = els.themeBtn.querySelector(".icon-sun");
-    const moon = els.themeBtn.querySelector(".icon-moon");
-    if (sun && moon) {
-      sun.hidden = t === "dark";
-      moon.hidden = t !== "dark";
-    }
     settingsMap?.update({ theme: t });
     onboardMap?.update({ theme: t });
+  }
+
+  function resetFresh() {
+    if (settingsMap) {
+      settingsMap.destroy();
+      settingsMap = null;
+    }
+    if (onboardMap) {
+      onboardMap.destroy();
+      onboardMap = null;
+    }
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem("basket.v2");
+      localStorage.removeItem("basket.v1");
+    } catch {
+      /* ignore */
+    }
+    const fresh = defaults();
+    Object.keys(state).forEach((k) => delete state[k]);
+    Object.assign(state, fresh);
+    applyTheme();
+    closeSheet("settings-sheet");
+    closeSheet("shops-sheet");
+    closeSheet("receipt-sheet");
+    render();
+    startOnboard(true);
   }
 
   function mapOpts(onChange, { autoLocate = false } = {}) {
@@ -936,15 +956,6 @@
   els.shopsBtn.addEventListener("click", () => openSheet("shops-sheet"));
   els.settingsBtn.addEventListener("click", () => openSheet("settings-sheet"));
 
-  els.themeBtn.addEventListener("click", () => {
-    const order = ["light", "dark", "system"];
-    const i = order.indexOf(state.theme);
-    state.theme = order[(i + 1) % order.length];
-    save();
-    applyTheme();
-    if (!document.getElementById("settings-sheet").hidden) renderSettings();
-  });
-
   els.clearDone.addEventListener("click", () => {
     state.items = state.items.filter((i) => !i.done);
     save();
@@ -1000,9 +1011,8 @@
     render();
   });
 
-  els.replayOnboard.addEventListener("click", () => {
-    closeSheet("settings-sheet");
-    startOnboard(true);
+  els.resetFreshBtn.addEventListener("click", () => {
+    resetFresh();
   });
 
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
