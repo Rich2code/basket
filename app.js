@@ -1,9 +1,18 @@
 (() => {
   const { shops, defaultDistances, catalog, clubMult } = window.BASKET_DATA;
   const STORAGE_KEY = "basket.v3";
+  const OLD_KEYS = ["basket.v2", "basket.v1"];
+  const THEMES = new Set(["light", "dark", "system"]);
+  const TRIP_STYLES = new Set(["one", "split"]);
 
   const $ = (sel, root = document) => root.querySelector(sel);
-  const TRANSPORT = window.BasketMapRange?.TRANSPORT || [];
+  const TRANSPORT = window.BasketMapRange?.TRANSPORT || [
+    { id: "walk", label: "Walk", perKm: 1.15 },
+    { id: "bike", label: "Bike", perKm: 0.7 },
+    { id: "bus", label: "Bus", perKm: 0.5 },
+    { id: "drive", label: "Drive", perKm: 0.35 },
+  ];
+  const TRANSPORT_IDS = new Set(TRANSPORT.map((t) => t.id));
 
   const defaults = () => ({
     items: [],
@@ -11,15 +20,13 @@
     clubs: Object.fromEntries(shops.filter((s) => s.club).map((s) => [s.id, false])),
     location: null,
     distances: { ...defaultDistances },
-    theme: "system", // light | dark | system
+    theme: "system",
     maxKm: 5,
-    transport: "walk", // walk | bike | bus | drive
-    tripStyle: "one", // one | split
+    transport: "walk",
+    tripStyle: "one",
     onboarded: false,
     receiptShopId: null,
   });
-
-  const state = migrate(load()) || defaults();
 
   const els = {
     app: $("#app"),
@@ -58,13 +65,9 @@
   let settingsMap = null;
   let onboardMap = null;
 
-  function loadPrev() {
+  function readRaw() {
     try {
-      return (
-        localStorage.getItem(STORAGE_KEY) ||
-        localStorage.getItem("basket.v2") ||
-        localStorage.getItem("basket.v1")
-      );
+      return localStorage.getItem(STORAGE_KEY) || OLD_KEYS.map((k) => localStorage.getItem(k)).find(Boolean) || null;
     } catch {
       return null;
     }
@@ -72,28 +75,112 @@
 
   function load() {
     try {
-      const raw = loadPrev();
-      return raw ? JSON.parse(raw) : null;
+      const raw = readRaw();
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      return data && typeof data === "object" ? data : null;
     } catch {
       return null;
     }
   }
 
-  function migrate(data) {
-    if (!data) return null;
+  function clearOldKeys() {
+    try {
+      OLD_KEYS.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function sanitizeItems(items) {
+    if (!Array.isArray(items)) return [];
+    return items
+      .filter((it) => it && typeof it === "object" && typeof it.text === "string" && it.text.trim())
+      .map((it) => ({
+        id: typeof it.id === "string" && it.id ? it.id : uid(),
+        text: String(it.text).trim().replace(/\s+/g, " ").slice(0, 80),
+        done: !!it.done,
+        createdAt: Number(it.createdAt) || Date.now(),
+      }));
+  }
+
+  function sanitizeLocation(loc) {
+    if (!loc || typeof loc !== "object") return null;
+    const lat = Number(loc.lat);
+    const lng = Number(loc.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    return { lat, lng };
+  }
+
+  function sanitize(data) {
     const base = defaults();
+    const src = data && typeof data === "object" ? data : {};
+    const preferred = { ...base.preferred };
+    const clubs = { ...base.clubs };
+    const distances = { ...base.distances };
+
+    shops.forEach((s) => {
+      if (typeof src.preferred?.[s.id] === "boolean") preferred[s.id] = src.preferred[s.id];
+      if (typeof src.distances?.[s.id] === "number" && Number.isFinite(src.distances[s.id])) {
+        distances[s.id] = Math.max(0.1, Math.min(50, +src.distances[s.id].toFixed(1)));
+      }
+    });
+    shops.filter((s) => s.club).forEach((s) => {
+      if (typeof src.clubs?.[s.id] === "boolean") clubs[s.id] = src.clubs[s.id];
+    });
+
+    let maxKm = Number(src.maxKm);
+    if (!Number.isFinite(maxKm)) maxKm = base.maxKm;
+    // Old "Any" was 99 — clamp to map range
+    if (maxKm > 15) maxKm = 15;
+    maxKm = Math.max(0.5, Math.min(15, maxKm));
+
+    const transport = TRANSPORT_IDS.has(src.transport) ? src.transport : base.transport;
+    const theme = THEMES.has(src.theme) ? src.theme : base.theme;
+    const tripStyle = TRIP_STYLES.has(src.tripStyle) ? src.tripStyle : base.tripStyle;
+    const receiptShopId =
+      typeof src.receiptShopId === "string" && shops.some((s) => s.id === src.receiptShopId)
+        ? src.receiptShopId
+        : null;
+
     return {
-      ...base,
-      ...data,
-      preferred: { ...base.preferred, ...(data.preferred || {}) },
-      clubs: { ...base.clubs, ...(data.clubs || {}) },
-      distances: { ...base.distances, ...(data.distances || {}) },
+      items: sanitizeItems(src.items),
+      preferred,
+      clubs,
+      location: sanitizeLocation(src.location),
+      distances,
+      theme,
+      maxKm,
+      transport,
+      tripStyle,
+      onboarded: !!src.onboarded,
+      receiptShopId,
     };
   }
 
   function save() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      clearOldKeys();
+      return true;
+    } catch (err) {
+      console.warn("Basket: could not save to localStorage", err);
+      return false;
+    }
   }
+
+  function replaceState(next) {
+    const clean = sanitize(next);
+    Object.keys(defaults()).forEach((key) => {
+      state[key] = clean[key];
+    });
+    save();
+  }
+
+  // Boot: load → sanitize → persist so we always own a clean v3 blob
+  const state = sanitize(load() || defaults());
+  save();
 
   function uid() {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -155,6 +242,7 @@
     if (settingsMap) {
       settingsMap.destroy();
       settingsMap = null;
+      if (els.settingsMapRange) els.settingsMapRange.innerHTML = "";
     }
     if (onboardMap) {
       onboardMap.destroy();
@@ -162,14 +250,11 @@
     }
     try {
       localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem("basket.v2");
-      localStorage.removeItem("basket.v1");
+      OLD_KEYS.forEach((k) => localStorage.removeItem(k));
     } catch {
       /* ignore */
     }
-    const fresh = defaults();
-    Object.keys(state).forEach((k) => delete state[k]);
-    Object.assign(state, fresh);
+    replaceState(defaults());
     applyTheme();
     closeSheet("settings-sheet");
     closeSheet("receipt-sheet");
@@ -188,8 +273,9 @@
       theme: resolvedTheme(),
       autoLocate,
       onLocate(loc) {
-        shuffleDistancesFromLocation(loc.lat, loc.lng);
-        state.location = loc;
+        const clean = sanitizeLocation(loc) || loc;
+        shuffleDistancesFromLocation(clean.lat, clean.lng);
+        state.location = clean;
         save();
         updateLocateStatus();
         return { distances: state.distances };
@@ -217,10 +303,12 @@
     settingsMap = window.BasketMapRange.create(
       els.settingsMapRange,
       mapOpts((next) => {
-        state.maxKm = next.maxKm;
-        state.transport = next.transport;
-        if (next.location) state.location = next.location;
-        if (next.distances) state.distances = next.distances;
+        if (Number.isFinite(next.maxKm)) state.maxKm = Math.max(0.5, Math.min(15, next.maxKm));
+        if (TRANSPORT_IDS.has(next.transport)) state.transport = next.transport;
+        if (next.location) state.location = sanitizeLocation(next.location) || state.location;
+        if (next.distances && typeof next.distances === "object") {
+          state.distances = { ...state.distances, ...next.distances };
+        }
         save();
         updateLocateStatus();
         renderSummary();
@@ -338,9 +426,11 @@
   }
 
   function renderList() {
-    const items = state.items;
+    const items = Array.isArray(state.items) ? state.items : [];
+    if (!Array.isArray(state.items)) state.items = [];
     els.list.innerHTML = "";
     els.empty.hidden = items.length > 0;
+    els.empty.setAttribute("aria-hidden", items.length > 0 ? "true" : "false");
     const rec = items.some((i) => !i.done) ? buildRecommendations() : null;
     const bestById = new Map((rec?.perItem || []).map((p) => [p.item.id, p]));
 
@@ -729,16 +819,21 @@
             theme: resolvedTheme(),
             autoLocate: !state.location,
             onLocate(loc) {
-              shuffleDistancesFromLocation(loc.lat, loc.lng);
-              state.location = loc;
+              const clean = sanitizeLocation(loc) || loc;
+              shuffleDistancesFromLocation(clean.lat, clean.lng);
+              state.location = clean;
               save();
               return { distances: state.distances };
             },
             onChange(next) {
-              onboardDraft.maxKm = next.maxKm;
-              onboardDraft.transport = next.transport;
-              if (next.location) state.location = next.location;
-              if (next.distances) state.distances = next.distances;
+              if (Number.isFinite(next.maxKm)) onboardDraft.maxKm = Math.max(0.5, Math.min(15, next.maxKm));
+              if (TRANSPORT_IDS.has(next.transport)) onboardDraft.transport = next.transport;
+              if (next.location) state.location = sanitizeLocation(next.location) || state.location;
+              if (next.distances && typeof next.distances === "object") {
+                state.distances = { ...state.distances, ...next.distances };
+              }
+              // Keep GPS / distance durable even if onboarding isn't finished
+              save();
             },
           }
         );
@@ -831,8 +926,10 @@
   function startOnboard(force = false) {
     if (state.onboarded && !force) {
       els.onboard.hidden = true;
+      els.onboard.setAttribute("aria-hidden", "true");
       return;
     }
+    els.onboard.setAttribute("aria-hidden", "false");
     onboardStep = 0;
     onboardDraft = {
       maxKm: state.maxKm ?? 5,
@@ -871,21 +968,23 @@
   }
 
   function finishOnboard() {
-    state.maxKm = onboardDraft.maxKm;
-    state.transport = onboardDraft.transport || "walk";
-    state.preferred = { ...onboardDraft.preferred };
-    state.clubs = { ...onboardDraft.clubs };
-    state.tripStyle = onboardDraft.tripStyle;
-    state.onboarded = true;
-    save();
+    replaceState({
+      ...state,
+      maxKm: onboardDraft.maxKm,
+      transport: onboardDraft.transport || "walk",
+      preferred: { ...onboardDraft.preferred },
+      clubs: { ...onboardDraft.clubs },
+      tripStyle: onboardDraft.tripStyle,
+      onboarded: true,
+    });
     if (onboardMap) {
       onboardMap.destroy();
       onboardMap = null;
     }
     els.onboard.hidden = true;
+    els.onboard.setAttribute("aria-hidden", "true");
     els.onboardCard?.classList.remove("is-map");
     render();
-    renderSettings();
   }
 
   els.onboardNext.addEventListener("click", () => {
@@ -998,5 +1097,5 @@
   applyTheme();
   startOnboard();
   render();
-  renderSettings();
+  // Don't init the settings map until Settings opens (hidden Leaflet maps break sizing)
 })();
