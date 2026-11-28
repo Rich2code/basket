@@ -4,6 +4,8 @@
   const OLD_KEYS = ["basket.v2", "basket.v1"];
   const THEMES = new Set(["light", "dark", "system"]);
   const TRIP_STYLES = new Set(["one", "split"]);
+  const LIST_SORTS = new Set(["added", "az", "za"]);
+  const SORT_LABELS = { added: "Newest", az: "A–Z", za: "Z–A" };
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const TRANSPORT = window.BasketMapRange?.TRANSPORT || [
@@ -29,6 +31,7 @@
     clientId: null,
     displayName: "",
     roomId: null,
+    listSort: "added", // added | az | za — checked always sink to bottom
   });
 
   const els = {
@@ -67,6 +70,9 @@
     syncStatusCopy: $("#sync-status-copy"),
     openInviteBtn: $("#open-invite-btn"),
     leaveListBtn: $("#leave-list-btn"),
+    filterBtn: $("#filter-btn"),
+    filterMenu: $("#filter-menu"),
+    filterLabel: $("#filter-label"),
     themeColor: document.querySelector('meta[name="theme-color"]'),
     onboardCard: document.querySelector(".onboard-card"),
   };
@@ -168,6 +174,7 @@
     const displayName =
       typeof src.displayName === "string" ? src.displayName.trim().slice(0, 24) : "";
     const roomId = typeof src.roomId === "string" && src.roomId.trim() ? src.roomId.trim() : null;
+    const listSort = LIST_SORTS.has(src.listSort) ? src.listSort : base.listSort;
 
     return {
       items: sanitizeItems(src.items),
@@ -184,6 +191,7 @@
       clientId,
       displayName,
       roomId,
+      listSort,
     };
   }
 
@@ -652,13 +660,38 @@
     return { matched, unknown, rankings, perItem, openCount: open.length };
   }
 
+  function sortedItemsForView() {
+    const items = Array.isArray(state.items) ? [...state.items] : [];
+    const open = items.filter((i) => !i.done);
+    const done = items.filter((i) => i.done);
+    const byText = (a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: "base" });
+    if (state.listSort === "az") open.sort(byText);
+    else if (state.listSort === "za") open.sort((a, b) => byText(b, a));
+    // "added" keeps current array order (newest-first from unshift)
+    // Checked always sink to the bottom (same relative order as open group)
+    if (state.listSort === "az") done.sort(byText);
+    else if (state.listSort === "za") done.sort((a, b) => byText(b, a));
+    return [...open, ...done];
+  }
+
+  function updateFilterChrome() {
+    if (els.filterLabel) els.filterLabel.textContent = SORT_LABELS[state.listSort] || "Newest";
+    if (els.filterMenu) {
+      els.filterMenu.querySelectorAll("[data-sort]").forEach((btn) => {
+        btn.classList.toggle("is-on", btn.dataset.sort === state.listSort);
+        btn.setAttribute("aria-selected", btn.dataset.sort === state.listSort ? "true" : "false");
+      });
+    }
+  }
+
   function renderList() {
-    const items = Array.isArray(state.items) ? state.items : [];
     if (!Array.isArray(state.items)) state.items = [];
+    const items = sortedItemsForView();
     els.list.innerHTML = "";
-    els.empty.hidden = items.length > 0;
-    els.empty.setAttribute("aria-hidden", items.length > 0 ? "true" : "false");
-    const rec = items.some((i) => !i.done) ? buildRecommendations() : null;
+    els.empty.hidden = state.items.length > 0;
+    els.empty.setAttribute("aria-hidden", state.items.length > 0 ? "true" : "false");
+    updateFilterChrome();
+    const rec = state.items.some((i) => !i.done) ? buildRecommendations() : null;
     const bestById = new Map((rec?.perItem || []).map((p) => [p.item.id, p]));
 
     items.forEach((item, index) => {
@@ -1259,6 +1292,37 @@
   els.shopsBtn.addEventListener("click", () => openBestReceipt());
   els.settingsBtn.addEventListener("click", () => openSheet("settings-sheet"));
   els.inviteBtn?.addEventListener("click", () => openSheet("invite-sheet"));
+
+  function closeFilterMenu() {
+    if (!els.filterMenu) return;
+    els.filterMenu.hidden = true;
+    els.filterBtn?.setAttribute("aria-expanded", "false");
+  }
+
+  els.filterBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!els.filterMenu) return;
+    const open = els.filterMenu.hidden;
+    els.filterMenu.hidden = !open;
+    els.filterBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+
+  els.filterMenu?.addEventListener("click", (e) => {
+    const opt = e.target.closest("[data-sort]");
+    if (!opt) return;
+    const next = opt.dataset.sort;
+    if (!LIST_SORTS.has(next)) return;
+    state.listSort = next;
+    save();
+    closeFilterMenu();
+    render();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!els.filterMenu || els.filterMenu.hidden) return;
+    if (e.target.closest(".filter-wrap")) return;
+    closeFilterMenu();
+  });
   els.openInviteBtn?.addEventListener("click", () => openSheet("invite-sheet"));
   els.leaveListBtn?.addEventListener("click", () => leaveInvite());
   els.displayNameInput?.addEventListener("change", () => {

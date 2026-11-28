@@ -55,9 +55,9 @@
           </svg>
         </button>
         <button type="button" class="icon-btn" id="settings-btn" aria-label="Settings">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
-            <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/>
-            <path d="M19.4 13.5v-3l1.6-1.2-1.5-2.6-2 .5a6.8 6.8 0 0 0-1.5-.9L15.6 4h-3.2l-.4 2.3a6.8 6.8 0 0 0-1.5.9l-2-.5-1.5 2.6L8.6 10.5v3l-1.6 1.2 1.5 2.6 2-.5c.47.37.98.67 1.5.9l.4 2.3h3.2l.4-2.3c.52-.23 1.03-.53 1.5-.9l2 .5 1.5-2.6-1.6-1.2Z"/>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
+            <path d="M10.3 2.1h3.4l.5 2.2c.5.2 1 .4 1.4.8l2.1-.7 1.7 2.9-1.6 1.4c.1.5.1 1 .1 1.5s0 1-.1 1.5l1.6 1.4-1.7 2.9-2.1-.7c-.4.3-.9.6-1.4.8l-.5 2.2h-3.4l-.5-2.2a7 7 0 0 1-1.4-.8l-2.1.7-1.7-2.9 1.6-1.4a7 7 0 0 1-.1-1.5c0-.5 0-1 .1-1.5L4.6 7.3l1.7-2.9 2.1.7c.4-.3.9-.6 1.4-.8l.5-2.2Z"/>
+            <circle cx="12" cy="12" r="2.8"/>
           </svg>
         </button>
       </div>
@@ -65,7 +65,20 @@
 
     <main class="shell">
       <section class="hero-line" id="summary-line">
-        <p class="eyebrow" id="list-eyebrow">Your list</p>
+        <div class="hero-top">
+          <p class="eyebrow" id="list-eyebrow">Your list</p>
+          <div class="filter-wrap">
+            <button type="button" class="filter-btn" id="filter-btn" aria-haspopup="listbox" aria-expanded="false">
+              <span id="filter-label">Newest</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="filter-menu" id="filter-menu" role="listbox" hidden>
+              <button type="button" class="filter-option" data-sort="added" role="option">Newest</button>
+              <button type="button" class="filter-option" data-sort="az" role="option">A–Z</button>
+              <button type="button" class="filter-option" data-sort="za" role="option">Z–A</button>
+            </div>
+          </div>
+        </div>
         <p class="summary" id="summary-text">Nothing yet — add what you need.</p>
         <p class="collab-line" id="collab-line" hidden></p>
       </section>
