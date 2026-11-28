@@ -1,8 +1,9 @@
 (() => {
   const { shops, defaultDistances, catalog, clubMult } = window.BASKET_DATA;
-  const STORAGE_KEY = "basket.v2";
+  const STORAGE_KEY = "basket.v3";
 
   const $ = (sel, root = document) => root.querySelector(sel);
+  const TRANSPORT = window.BasketMapRange?.TRANSPORT || [];
 
   const defaults = () => ({
     items: [],
@@ -12,6 +13,7 @@
     distances: { ...defaultDistances },
     theme: "system", // light | dark | system
     maxKm: 5,
+    transport: "walk", // walk | bike | bus | drive
     tripStyle: "one", // one | split
     onboarded: false,
     receiptShopId: null,
@@ -44,21 +46,35 @@
     receiptContent: $("#receipt-content"),
     shopPrefs: $("#shop-prefs"),
     clubPrefs: $("#club-prefs"),
-    locateBtn: $("#locate-btn"),
     locateStatus: $("#locate-status"),
     themeSeg: $("#theme-seg"),
-    distanceSeg: $("#distance-seg"),
     styleSeg: $("#style-seg"),
+    settingsMapRange: $("#settings-map-range"),
     replayOnboard: $("#replay-onboard"),
     themeColor: document.querySelector('meta[name="theme-color"]'),
+    onboardCard: document.querySelector(".onboard-card"),
   };
 
   let onboardStep = 0;
   let onboardDraft = null;
+  let settingsMap = null;
+  let onboardMap = null;
+
+  function loadPrev() {
+    try {
+      return (
+        localStorage.getItem(STORAGE_KEY) ||
+        localStorage.getItem("basket.v2") ||
+        localStorage.getItem("basket.v1")
+      );
+    } catch {
+      return null;
+    }
+  }
 
   function load() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("basket.v1");
+      const raw = loadPrev();
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -139,6 +155,59 @@
       sun.hidden = t === "dark";
       moon.hidden = t !== "dark";
     }
+    settingsMap?.update({ theme: t });
+    onboardMap?.update({ theme: t });
+  }
+
+  function mapOpts(onChange, { autoLocate = false } = {}) {
+    return {
+      maxKm: Math.min(state.maxKm, 15),
+      transport: state.transport || "walk",
+      location: state.location,
+      distances: state.distances,
+      shops,
+      preferred: state.preferred,
+      theme: resolvedTheme(),
+      autoLocate,
+      onLocate(loc) {
+        shuffleDistancesFromLocation(loc.lat, loc.lng);
+        state.location = loc;
+        save();
+        updateLocateStatus();
+        return { distances: state.distances };
+      },
+      onChange(next) {
+        onChange(next);
+      },
+    };
+  }
+
+  function ensureSettingsMap() {
+    if (!els.settingsMapRange || !window.BasketMapRange) return;
+    if (settingsMap) {
+      settingsMap.update({
+        maxKm: Math.min(state.maxKm, 15),
+        transport: state.transport,
+        location: state.location,
+        distances: state.distances,
+        preferred: state.preferred,
+        theme: resolvedTheme(),
+      });
+      requestAnimationFrame(() => settingsMap.invalidate());
+      return;
+    }
+    settingsMap = window.BasketMapRange.create(
+      els.settingsMapRange,
+      mapOpts((next) => {
+        state.maxKm = next.maxKm;
+        state.transport = next.transport;
+        if (next.location) state.location = next.location;
+        if (next.distances) state.distances = next.distances;
+        save();
+        updateLocateStatus();
+        renderSummary();
+      })
+    );
   }
 
   function activeShops() {
@@ -160,7 +229,23 @@
   }
 
   function travelPenalty(km) {
-    return km * 0.45;
+    const mode = TRANSPORT.find((t) => t.id === state.transport);
+    const perKm = mode?.perKm ?? 0.45;
+    return km * perKm;
+  }
+
+  function cheapestElsewhere(catalogItem, excludeShopId) {
+    let best = null;
+    for (const s of shops) {
+      if (s.id === excludeShopId) continue;
+      const km = state.distances[s.id] ?? defaultDistances[s.id] ?? 2;
+      if (km > state.maxKm) continue;
+      if (state.preferred && Object.values(state.preferred).some(Boolean) && !state.preferred[s.id]) continue;
+      const price = unitPrice(catalogItem, s.id);
+      if (price == null) continue;
+      if (!best || price < best.price) best = { shop: s, price };
+    }
+    return best;
   }
 
   function buildRecommendations() {
@@ -435,24 +520,40 @@
 
     const open = state.items.filter((i) => !i.done);
     const lines = [];
+    const savingsRows = [];
     let total = 0;
+    let couldSave = 0;
     let skipped = 0;
 
     for (const item of open) {
       const cat = matchCatalog(item.text);
       if (!cat) {
         skipped += 1;
-        lines.push({ text: item.text, price: null });
+        lines.push({ text: item.text, price: null, note: null });
         continue;
       }
       const price = unitPrice(cat, shop.id);
       if (price == null) {
         skipped += 1;
-        lines.push({ text: item.text, price: null });
+        lines.push({ text: item.text, price: null, note: null });
         continue;
       }
       total += price;
-      lines.push({ text: cat.label, price });
+      const alt = cheapestElsewhere(cat, shop.id);
+      let note = null;
+      if (alt && alt.price < price - 0.005) {
+        const diff = +(price - alt.price).toFixed(2);
+        couldSave += diff;
+        note = `was ${money(alt.price)} at ${alt.shop.name}`;
+        savingsRows.push({
+          text: cat.label,
+          paid: price,
+          alt: alt.price,
+          shopName: alt.shop.name,
+          diff,
+        });
+      }
+      lines.push({ text: cat.label, price, note });
     }
 
     const now = new Date();
@@ -469,9 +570,30 @@
     const lineHtml = lines
       .map((l) => {
         const price = l.price == null ? "—" : money(l.price);
-        return `<li><span><span class="qty">1×</span>${escapeHtml(l.text)}</span><span>${price}</span></li>`;
+        const extra = l.note ? `<div class="was-cheaper">${escapeHtml(l.note)}</div>` : "";
+        return `<li><span><span class="qty">1×</span>${escapeHtml(l.text)}${extra}</span><span>${price}</span></li>`;
       })
       .join("");
+
+    const saveHtml =
+      savingsRows.length > 0
+        ? `<div class="receipt-save">
+            <p class="receipt-save-title">Cheaper elsewhere</p>
+            ${savingsRows
+              .map(
+                (r) => `
+              <div class="receipt-save-row">
+                <span>${escapeHtml(r.text)} · ${escapeHtml(r.shopName)} ${money(r.alt)}</span>
+                <strong>−${money(r.diff)}</strong>
+              </div>`
+              )
+              .join("")}
+            <div class="receipt-save-total">
+              <span>Could save by splitting</span>
+              <span class="gain">${money(couldSave)}</span>
+            </div>
+          </div>`
+        : `<div class="receipt-save"><p class="receipt-save-title">Best prices in range for this basket</p></div>`;
 
     els.receiptContent.innerHTML = `
       <article class="receipt">
@@ -482,6 +604,7 @@
         <ul class="receipt-lines">${lineHtml || "<li><span>Empty basket</span><span>—</span></li>"}</ul>
         <div class="receipt-foot">
           <div class="receipt-total"><span>TOTAL</span><span>${money(total)}</span></div>
+          ${saveHtml}
           ${skipped ? `<p class="receipt-meta" style="margin-top:8px">${skipped} item${skipped === 1 ? "" : "s"} without a demo price</p>` : ""}
         </div>
         <p class="receipt-thanks">Thank you · Basket demo</p>
@@ -497,8 +620,8 @@
 
   function renderSettings() {
     setSegActive(els.themeSeg, "data-theme", state.theme);
-    setSegActive(els.distanceSeg, "data-km", state.maxKm);
     setSegActive(els.styleSeg, "data-style", state.tripStyle);
+    ensureSettingsMap();
 
     els.shopPrefs.innerHTML = shops
       .map(
@@ -534,10 +657,12 @@
   }
 
   function updateLocateStatus() {
+    if (!els.locateStatus) return;
+    const mode = TRANSPORT.find((t) => t.id === state.transport)?.label || state.transport;
     if (state.location) {
-      els.locateStatus.textContent = `Location on · demo distances near you (${state.location.lat.toFixed(2)}, ${state.location.lng.toFixed(2)})`;
+      els.locateStatus.textContent = `Location on · ${mode} · within ${state.maxKm} km`;
     } else {
-      els.locateStatus.textContent = "Location off — using default distances.";
+      els.locateStatus.textContent = `Using default map area · ${mode} · within ${state.maxKm} km — tap the crosshair for GPS.`;
     }
   }
 
@@ -546,7 +671,10 @@
     el.hidden = false;
     document.body.style.overflow = "hidden";
     if (id === "shops-sheet") renderShopsSheet();
-    if (id === "settings-sheet") renderSettings();
+    if (id === "settings-sheet") {
+      renderSettings();
+      requestAnimationFrame(() => settingsMap?.invalidate());
+    }
     if (id === "receipt-sheet") renderReceipt(state.receiptShopId);
   }
 
@@ -595,33 +723,47 @@
   const ONBOARD_STEPS = [
     {
       title: "How far will you go?",
-      copy: "We’ll only recommend shops within this distance.",
+      copy: "Your pin, a growing circle, the big shops. Slide distance and pick how you get there.",
+      map: true,
       render() {
-        const opts = [
-          { km: 1, label: "1 km", sub: "Walking distance" },
-          { km: 3, label: "3 km", sub: "Short hop" },
-          { km: 5, label: "5 km", sub: "Normal trip" },
-          { km: 10, label: "10 km", sub: "I’ll drive" },
-          { km: 99, label: "Any distance", sub: "Show me everything" },
-        ];
-        return `<div class="choice-grid">${opts
-          .map(
-            (o) => `
-          <button type="button" class="choice${onboardDraft.maxKm === o.km ? " is-on" : ""}" data-ob-km="${o.km}">
-            ${o.label}<small>${o.sub}</small>
-          </button>`
-          )
-          .join("")}</div>`;
+        return `<div id="onboard-map-range"></div>`;
       },
       bind(root) {
-        root.querySelectorAll("[data-ob-km]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            onboardDraft.maxKm = Number(btn.dataset.obKm);
-            renderOnboard();
-          });
-        });
+        const mount = root.querySelector("#onboard-map-range");
+        if (!mount || !window.BasketMapRange) return;
+        if (onboardMap) {
+          onboardMap.destroy();
+          onboardMap = null;
+        }
+        // sync draft from live state location/distances
+        onboardMap = window.BasketMapRange.create(
+          mount,
+          {
+            maxKm: Math.min(onboardDraft.maxKm, 15),
+            transport: onboardDraft.transport || "walk",
+            location: state.location,
+            distances: state.distances,
+            shops,
+            preferred: onboardDraft.preferred,
+            theme: resolvedTheme(),
+            autoLocate: !state.location,
+            onLocate(loc) {
+              shuffleDistancesFromLocation(loc.lat, loc.lng);
+              state.location = loc;
+              save();
+              return { distances: state.distances };
+            },
+            onChange(next) {
+              onboardDraft.maxKm = next.maxKm;
+              onboardDraft.transport = next.transport;
+              if (next.location) state.location = next.location;
+              if (next.distances) state.distances = next.distances;
+            },
+          }
+        );
+        requestAnimationFrame(() => onboardMap?.invalidate());
       },
-      valid: () => onboardDraft.maxKm != null,
+      valid: () => onboardDraft.maxKm != null && !!onboardDraft.transport,
     },
     {
       title: "Which shops do you use?",
@@ -713,6 +855,7 @@
     onboardStep = 0;
     onboardDraft = {
       maxKm: state.maxKm ?? 5,
+      transport: state.transport || "walk",
       preferred: { ...state.preferred },
       clubs: { ...state.clubs },
       tripStyle: state.tripStyle || "one",
@@ -729,6 +872,11 @@
 
   function renderOnboard() {
     const step = ONBOARD_STEPS[onboardStep];
+    if (onboardMap && !step.map) {
+      onboardMap.destroy();
+      onboardMap = null;
+    }
+    els.onboardCard?.classList.toggle("is-map", !!step.map);
     els.onboardTitle.textContent = step.title;
     els.onboardCopy.textContent = step.copy;
     els.onboardBody.innerHTML = step.render();
@@ -743,12 +891,18 @@
 
   function finishOnboard() {
     state.maxKm = onboardDraft.maxKm;
+    state.transport = onboardDraft.transport || "walk";
     state.preferred = { ...onboardDraft.preferred };
     state.clubs = { ...onboardDraft.clubs };
     state.tripStyle = onboardDraft.tripStyle;
     state.onboarded = true;
     save();
+    if (onboardMap) {
+      onboardMap.destroy();
+      onboardMap = null;
+    }
     els.onboard.hidden = true;
+    els.onboardCard?.classList.remove("is-map");
     render();
     renderSettings();
   }
@@ -814,6 +968,7 @@
     state.preferred[id] = !state.preferred[id];
     save();
     t.setAttribute("aria-checked", state.preferred[id] ? "true" : "false");
+    settingsMap?.update({ preferred: state.preferred });
     renderSummary();
   });
 
@@ -836,15 +991,6 @@
     renderSettings();
   });
 
-  els.distanceSeg.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-km]");
-    if (!btn) return;
-    state.maxKm = Number(btn.dataset.km);
-    save();
-    renderSettings();
-    renderSummary();
-  });
-
   els.styleSeg.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-style]");
     if (!btn) return;
@@ -857,27 +1003,6 @@
   els.replayOnboard.addEventListener("click", () => {
     closeSheet("settings-sheet");
     startOnboard(true);
-  });
-
-  els.locateBtn.addEventListener("click", () => {
-    if (!navigator.geolocation) {
-      els.locateStatus.textContent = "Geolocation not supported on this browser.";
-      return;
-    }
-    els.locateStatus.textContent = "Getting location…";
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.location = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        shuffleDistancesFromLocation(state.location.lat, state.location.lng);
-        save();
-        updateLocateStatus();
-        renderSummary();
-      },
-      () => {
-        els.locateStatus.textContent = "Couldn’t get location — keeping default distances.";
-      },
-      { enableHighAccuracy: false, timeout: 8000 }
-    );
   });
 
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {

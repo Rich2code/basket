@@ -122,13 +122,20 @@ html[data-theme="dark"] .bg {
 }
 
 .onboard-card {
-  width: min(420px, 100%);
+  width: min(440px, 100%);
   padding: 28px 22px 22px;
   border-radius: 28px;
   background: var(--surface-strong);
   border: 1px solid var(--surface-border);
   box-shadow: var(--shadow);
   animation: rise 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  max-height: min(92vh, 820px);
+  overflow: auto;
+}
+
+.onboard-card.is-map {
+  width: min(480px, 100%);
+  padding-top: 22px;
 }
 
 .onboard-title {
@@ -1071,4 +1078,235 @@ html[data-theme="dark"] .toggle[aria-checked="true"]::after {
     border-radius: 28px;
     max-height: min(80vh, 720px);
   }
+}
+
+/* Map range picker */
+.map-range {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.map-range-frame {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  height: 220px;
+}
+
+.map-range-map {
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+html[data-theme="dark"] .map-range-map {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
+}
+
+html[data-theme="dark"] .map-range-map .map-pin,
+html[data-theme="dark"] .map-range-map .leaflet-marker-icon {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.map-locate {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 500;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-strong);
+  border: 1px solid var(--surface-border);
+  color: var(--ink);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+
+.map-locate.is-busy {
+  opacity: 0.55;
+}
+
+.map-range-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.map-range-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.map-range-value {
+  font-family: var(--display);
+  font-size: 1.25rem;
+  letter-spacing: -0.03em;
+}
+
+.map-range-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.map-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  outline: none;
+}
+
+.map-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--surface-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.map-range-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--surface-strong);
+  cursor: pointer;
+}
+
+.map-range-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--muted);
+  padding: 0 2px;
+  margin-top: -4px;
+}
+
+.map-transport {
+  margin-top: 2px;
+}
+
+.map-pin {
+  background: transparent !important;
+  border: none !important;
+}
+
+.map-pin-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 0 auto 2px;
+  border-radius: 50%;
+  background: var(--highlight, #d4af37);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--highlight, #d4af37) 28%, transparent);
+}
+
+.map-pin--you .map-pin-label,
+.map-pin--shop .map-pin-label {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: var(--surface-strong);
+  color: var(--ink);
+  border: 1px solid var(--surface-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.map-pin--you {
+  text-align: center;
+}
+
+.map-pin--shop {
+  text-align: center;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
+.map-pin--shop.is-out {
+  opacity: 0.35;
+}
+
+.map-pin-badge {
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 0 auto 3px;
+  border-radius: 50%;
+  background: var(--shop, #888);
+  box-shadow: 0 0 0 2px var(--surface-strong);
+}
+
+.leaflet-container {
+  font: inherit;
+  background: transparent;
+}
+
+/* Receipt savings */
+.receipt-save {
+  margin-top: 10px;
+  padding: 10px 0 0;
+  border-top: 1px dashed color-mix(in srgb, var(--receipt-ink) 25%, transparent);
+}
+
+.receipt-save-title {
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--receipt-muted);
+}
+
+.receipt-save-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+  font-size: 0.75rem;
+  color: var(--receipt-muted);
+}
+
+.receipt-save-row strong {
+  color: var(--receipt-ink);
+  font-weight: 600;
+}
+
+.receipt-save-total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--receipt-ink);
+}
+
+.receipt-save-total .gain {
+  color: #2f7a45;
+}
+
+html[data-theme="dark"] .receipt-save-total .gain {
+  color: #8fd4a0;
+}
+
+.receipt-lines .was-cheaper {
+  color: var(--receipt-muted);
+  font-size: 0.68rem;
 }

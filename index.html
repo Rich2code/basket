@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
   <title>Basket</title>
 </head>
@@ -160,14 +161,9 @@
 
       <section class="settings-block">
         <h3>How far will you go?</h3>
-        <p class="settings-copy">Only recommend shops within this distance.</p>
-        <div class="seg" id="distance-seg" role="group" aria-label="Max distance">
-          <button type="button" class="seg-btn" data-km="1">1 km</button>
-          <button type="button" class="seg-btn" data-km="3">3 km</button>
-          <button type="button" class="seg-btn" data-km="5">5 km</button>
-          <button type="button" class="seg-btn" data-km="10">10 km</button>
-          <button type="button" class="seg-btn" data-km="99">Any</button>
-        </div>
+        <p class="settings-copy">Drag the range. Shops inside the circle are in play. Pick how you usually get there.</p>
+        <div id="settings-map-range"></div>
+        <p class="settings-status" id="locate-status">Location off until you tap the crosshair on the map.</p>
       </section>
 
       <section class="settings-block">
@@ -177,13 +173,6 @@
           <button type="button" class="seg-btn" data-style="one">One shop</button>
           <button type="button" class="seg-btn" data-style="split">Split trip</button>
         </div>
-      </section>
-
-      <section class="settings-block">
-        <h3>Location</h3>
-        <p class="settings-copy">Used to rank nearby shops. Distances are demo-estimated for now.</p>
-        <button type="button" class="pill-btn" id="locate-btn">Use my location</button>
-        <p class="settings-status" id="locate-status">Location off — using default distances.</p>
       </section>
 
       <section class="settings-block">
@@ -206,7 +195,9 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="data.js"></script>
+  <script src="map-range.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

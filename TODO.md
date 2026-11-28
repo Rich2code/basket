@@ -18,3 +18,5 @@ Working list for Richard + Cursor. Check items off as we ship them.
 - [x] Onboarding (distance, shops, clubs, trip style) + mirrored in Settings
 - [x] Receipt view for overall shop basket
 - [x] Replace heavy green background with neutral paper theme
+- [x] Map + horizontal distance slider + transport preference
+- [x] Receipt “cheaper elsewhere” / could-save breakdown
