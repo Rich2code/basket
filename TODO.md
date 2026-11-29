@@ -4,30 +4,31 @@ Working list for Richard + Cursor. Check items off as we ship them.
 
 ## Now / next
 
-- [ ] **Navigate to shop** — button that opens maps/directions to the recommended (or chosen) shop
-- [ ] **Autocorrect** — suggest / fix item names against the grocery catalog while typing
-- [ ] **Suggestions when adding** — typeahead / recent / catalog picks as you add an item
-- [ ] **History-based suggestions** — suggest items from what this user (or list) has added before, not only catalog
+- [x] **Navigate to shop** — button that opens maps/directions to the recommended (or chosen) shop
+- [x] **Autocorrect** — exact catalog / alias matches normalize to catalog labels
+- [x] **Suggestions when adding** — typeahead from catalog + recent history
+- [x] **History-based suggestions** — suggest items from what this user has added before
 - [ ] **Quantity — “how much?”** — when adding, ask amount (e.g. 2, 500g, 1 pint). Exact UX TBD
-- [ ] **Check-off slide animation** — ticked item pops out, then slides past the open rows down to the checked stack at the bottom
-- [ ] **Swipe to delete** — swipe list rows to remove (keep tap-delete as fallback)
+- [x] **Check-off slide animation** — ticked item pops, then slides down into the checked stack
+- [x] **Swipe to delete** — swipe list rows to remove (keep tap-delete as fallback)
 - [ ] **Real shop logos** — replace placeholder/text shop marks with proper brand logos
-- [ ] **List-first hierarchy** — keep Basket feeling like a perfect shopping list first; shop advice should help without overpowering the list
-- [ ] **Receipt dock stands out** — primary CTA stronger (type, weight, contrast) so “go get the answer” is obvious
-- [ ] **Best shop stands out** — surface the overall winner clearly on the list/dock; keep row-level prices quiet. Exact £ / diffs live on Receipt
-- [ ] **Receipt shop picker ranked** — when switching shops on the receipt, order best → worst by overall score (price + distance + transport + prefs, same ranking as recommendations)
-- [ ] **Remove Receipt from top bar** — dock (and/or in-flow) is enough; header stays invite + settings
+- [x] **List-first hierarchy** — slim best-shop chip; list stays primary; prices live on Receipt
+- [x] **Receipt dock stands out** — stronger bottom CTA for exact prices / compare
+- [x] **Best shop stands out** — winner chip + dock copy; row prices kept quiet
+- [x] **Receipt shop picker ranked** — shops ordered best → worst by overall score
+- [x] **Remove Receipt from top bar** — header is invite + settings only
 - [ ] **Home with lists?** — landing / home that holds multiple lists (Weekly, BBQ, etc.) instead of one forever-list
 - [ ] **Real shop coverage** — use actual nearby store locations / branches, not only demo shop assumptions
-- [ ] **Live / better price data** — move beyond demo catalog where possible
+- [x] **Live / better price data** — public Trolley overlay for confident Tesco/Aldi/Asda matches (Lidl still weak)
 - [ ] **Real shop distances** — Maps / Places / routing, not demo km
-- [ ] **Map more minimal** — cleaner, calmer map UI with less visual noise and more product feel
+- [x] **Map more minimal** — quieter pins / calmer map frame (more polish still welcome)
 - [x] Share list with someone else (PeerJS invite links + live sync)
 - [ ] Durable cloud sync later (optional; invites work without accounts now)
 - [ ] Rename repo / brand if Basket doesn’t stick
 - [x] **Checked to bottom** — done items always sink under open ones
 - [x] **Filter by** — Newest / A–Z / Z–A for open items (checked still at bottom)
 - [ ] **Categories?** — group by aisle / type (dairy, produce, etc.)?
+- [ ] **Improve Lidl matching** — get confident Lidl public-price hits without bad matches
 
 ## Done
 

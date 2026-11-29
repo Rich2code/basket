@@ -76,25 +76,30 @@
         </div>
         <p class="summary" id="summary-text">Nothing yet — add what you need.</p>
         <p class="collab-line" id="collab-line" hidden></p>
-        <div class="winner-card" id="winner-card" hidden></div>
+        <button type="button" class="winner-chip" id="winner-card" hidden></button>
       </section>
 
-      <form class="add-bar" id="add-form" autocomplete="off">
-        <input
-          id="item-input"
-          name="item"
-          type="text"
-          enterkeyhint="done"
-          placeholder="Milk, eggs, pasta…"
-          maxlength="80"
-          aria-label="Add item"
-        />
-        <button type="submit" class="add-btn" aria-label="Add">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M12 5v14M5 12h14"/>
-          </svg>
-        </button>
-      </form>
+      <div class="add-wrap">
+        <form class="add-bar" id="add-form" autocomplete="off">
+          <input
+            id="item-input"
+            name="item"
+            type="text"
+            enterkeyhint="done"
+            placeholder="Milk, eggs, pasta…"
+            maxlength="80"
+            aria-label="Add item"
+            aria-autocomplete="list"
+            aria-controls="suggest-menu"
+          />
+          <button type="submit" class="add-btn" aria-label="Add">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+          </button>
+        </form>
+        <div class="suggest-menu" id="suggest-menu" role="listbox" hidden></div>
+      </div>
 
       <div class="list-wrap">
         <ul class="list" id="list"></ul>

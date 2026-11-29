@@ -32,6 +32,7 @@
     displayName: "",
     roomId: null,
     listSort: "added", // added | az | za — checked always sink to bottom
+    history: [], // recent item texts for suggestions
   });
 
   const els = {
@@ -47,6 +48,7 @@
     empty: $("#empty"),
     form: $("#add-form"),
     input: $("#item-input"),
+    suggestMenu: $("#suggest-menu"),
     summary: $("#summary-text"),
     winnerCard: $("#winner-card"),
     dock: $("#dock"),
@@ -113,6 +115,14 @@
     }
   }
 
+  function normKey(s) {
+    return String(s || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function sanitizeItems(items) {
     if (!Array.isArray(items)) return [];
     return items
@@ -175,6 +185,13 @@
       typeof src.displayName === "string" ? src.displayName.trim().slice(0, 24) : "";
     const roomId = typeof src.roomId === "string" && src.roomId.trim() ? src.roomId.trim() : null;
     const listSort = LIST_SORTS.has(src.listSort) ? src.listSort : base.listSort;
+    const history = Array.isArray(src.history)
+      ? src.history
+          .filter((t) => typeof t === "string" && t.trim())
+          .map((t) => t.trim().replace(/\s+/g, " ").slice(0, 80))
+          .filter((t, i, arr) => arr.findIndex((x) => normKey(x) === normKey(t)) === i)
+          .slice(0, 40)
+      : [];
 
     return {
       items: sanitizeItems(src.items),
@@ -192,6 +209,7 @@
       displayName,
       roomId,
       listSort,
+      history,
     };
   }
 
@@ -217,6 +235,12 @@
   // Boot: load → sanitize → persist so we always own a clean v3 blob
   const state = sanitize(load() || defaults());
   if (!state.clientId) state.clientId = `c_${uid()}`;
+  if (!state.history.length && state.items.length) {
+    state.history = state.items
+      .map((i) => i.text)
+      .filter((t, i, arr) => arr.findIndex((x) => normKey(x) === normKey(t)) === i)
+      .slice(0, 40);
+  }
   save();
 
   function isLive() {
@@ -684,6 +708,102 @@
     }
   }
 
+  function deleteItem(id) {
+    state.items = state.items.filter((x) => x.id !== id);
+    save();
+    publishLive();
+    render();
+  }
+
+  function bindSwipe(li, item) {
+    let startX = 0;
+    let startY = 0;
+    let dx = 0;
+    let tracking = false;
+    let horizontal = null;
+    const threshold = 88;
+
+    const face = li.querySelector(".item-face");
+    if (!face) return;
+
+    const onStart = (x, y) => {
+      startX = x;
+      startY = y;
+      dx = 0;
+      tracking = true;
+      horizontal = null;
+      face.style.transition = "none";
+    };
+    const onMove = (x, y, e) => {
+      if (!tracking) return;
+      const ox = x - startX;
+      const oy = y - startY;
+      if (horizontal == null && (Math.abs(ox) > 8 || Math.abs(oy) > 8)) {
+        horizontal = Math.abs(ox) > Math.abs(oy);
+      }
+      if (!horizontal) return;
+      if (e?.cancelable) e.preventDefault();
+      dx = Math.min(0, ox);
+      face.style.transform = `translateX(${dx}px)`;
+      li.classList.toggle("is-swiping", dx < -12);
+    };
+    const onEnd = () => {
+      if (!tracking) return;
+      tracking = false;
+      face.style.transition = "transform 0.2s ease";
+      if (dx <= -threshold) {
+        face.style.transform = "translateX(-120%)";
+        setTimeout(() => deleteItem(item.id), 160);
+      } else {
+        face.style.transform = "";
+        li.classList.remove("is-swiping");
+      }
+      dx = 0;
+      horizontal = null;
+    };
+
+    li.addEventListener(
+      "touchstart",
+      (e) => {
+        const t = e.changedTouches[0];
+        if (t) onStart(t.clientX, t.clientY);
+      },
+      { passive: true }
+    );
+    li.addEventListener(
+      "touchmove",
+      (e) => {
+        const t = e.changedTouches[0];
+        if (t) onMove(t.clientX, t.clientY, e);
+      },
+      { passive: false }
+    );
+    li.addEventListener("touchend", onEnd);
+    li.addEventListener("touchcancel", onEnd);
+  }
+
+  function toggleItem(item, li) {
+    if (!item.done) {
+      const openBelow = [...els.list.querySelectorAll(".item:not(.is-done)")].indexOf(li);
+      const openLeft = state.items.filter((i) => !i.done).length;
+      const steps = Math.max(0, openLeft - openBelow - 1);
+      const sink = steps * (li.offsetHeight + 8);
+      li.style.setProperty("--sink", `${sink}px`);
+      li.classList.add("is-sinking");
+      setTimeout(() => {
+        item.done = true;
+        save();
+        publishLive();
+        render();
+      }, 340);
+      return;
+    }
+    item.done = false;
+    save();
+    publishLive();
+    render();
+  }
+
   function renderList() {
     if (!Array.isArray(state.items)) state.items = [];
     const items = sortedItemsForView();
@@ -691,70 +811,44 @@
     els.empty.hidden = state.items.length > 0;
     els.empty.setAttribute("aria-hidden", state.items.length > 0 ? "true" : "false");
     updateFilterChrome();
-    const rec = state.items.some((i) => !i.done) ? buildRecommendations() : null;
-    const bestById = new Map((rec?.perItem || []).map((p) => [p.item.id, p]));
 
     items.forEach((item, index) => {
-      const cat = matchCatalog(item.text);
       const li = document.createElement("li");
       li.className = `item${item.done ? " is-done" : ""}`;
       li.style.animationDelay = `${Math.min(index, 8) * 0.03}s`;
 
       let meta = "";
-      if (!item.done && cat) {
-        if (state.tripStyle === "split") {
-          const row = bestById.get(item.id);
-          if (row?.best) {
-            meta = `Best at <strong>${row.best.shop.name}</strong> · ${money(row.best.price)}`;
-          }
-        } else {
-          const top = rec?.rankings?.find((r) => r.covered > 0);
-          const line = top?.lines?.find((l) => l.text === item.text);
-          if (top && line) {
-            meta = `At <strong>${top.shop.name}</strong> · ${money(line.price)}`;
-          } else {
-            const row = bestById.get(item.id);
-            if (row?.best) meta = `${money(row.best.price)}`;
-          }
-        }
-      } else if (!item.done && !cat) {
-        meta = "No price match yet";
-      }
       if (!item.done && item.createdByName && isLive()) {
-        meta = meta ? `${meta} · ${escapeHtml(item.createdByName)}` : escapeHtml(item.createdByName);
+        meta = escapeHtml(item.createdByName);
       }
 
       li.innerHTML = `
-        <button type="button" class="check" aria-label="${item.done ? "Mark not done" : "Mark done"}" data-act="toggle">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5 9.5 17 19 7"/></svg>
-        </button>
-        <button type="button" class="item-main" data-act="toggle">
-          <span class="item-name"></span>
-          ${meta ? `<span class="item-meta">${meta}</span>` : ""}
-        </button>
-        <button type="button" class="del-btn" data-act="delete" aria-label="Remove">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 7h12M10 11v6M14 11v6M9 7V5h6v2M8 7l1 12h6l1-12"/></svg>
-        </button>
+        <div class="item-delete-bg" aria-hidden="true">Delete</div>
+        <div class="item-face">
+          <button type="button" class="check" aria-label="${item.done ? "Mark not done" : "Mark done"}" data-act="toggle">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5 9.5 17 19 7"/></svg>
+          </button>
+          <button type="button" class="item-main" data-act="toggle">
+            <span class="item-name"></span>
+            ${meta ? `<span class="item-meta">${meta}</span>` : ""}
+          </button>
+          <button type="button" class="del-btn" data-act="delete" aria-label="Remove">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 7h12M10 11v6M14 11v6M9 7V5h6v2M8 7l1 12h6l1-12"/></svg>
+          </button>
+        </div>
       `;
       li.querySelector(".item-name").textContent = item.text;
 
       li.addEventListener("click", (e) => {
+        if (li.classList.contains("is-sinking")) return;
         const btn = e.target.closest("[data-act]");
         if (!btn) return;
         const act = btn.dataset.act;
-        if (act === "toggle") {
-          item.done = !item.done;
-          save();
-          publishLive();
-          render();
-        } else if (act === "delete") {
-          state.items = state.items.filter((x) => x.id !== item.id);
-          save();
-          publishLive();
-          render();
-        }
+        if (act === "toggle") toggleItem(item, li);
+        else if (act === "delete") deleteItem(item.id);
       });
 
+      bindSwipe(li, item);
       els.list.appendChild(li);
     });
   }
@@ -768,7 +862,6 @@
 
     if (!total) els.summary.textContent = "Nothing yet — add what you need.";
     else if (!open) els.summary.textContent = "All done. Nice one.";
-    else if (top) els.summary.textContent = `${open} item${open === 1 ? "" : "s"} to get · ${top.shop.name} looks best overall`;
     else if (done) els.summary.textContent = `${open} left · ${done} checked`;
     else els.summary.textContent = `${open} item${open === 1 ? "" : "s"} to get`;
 
@@ -776,28 +869,10 @@
     els.clearDone.hidden = done === 0;
     if (els.winnerCard) {
       if (top) {
-        const totalWithTravel = top.score;
-        const travelCost = Math.max(0, top.score - top.basket);
-        const compareCount = rec.rankings.filter((r) => r.covered > 0).length;
         els.winnerCard.hidden = false;
         els.winnerCard.innerHTML = `
-          <p class="winner-label">Best overall shop</p>
-          <div class="winner-main">
-            <div>
-              <p class="winner-name">${escapeHtml(top.shop.name)}</p>
-              <p class="winner-sub">Based on basket, distance, and ${escapeHtml(state.transport)}</p>
-            </div>
-            <span class="winner-dot" style="--shop:${top.shop.color}"></span>
-          </div>
-          <div class="winner-stats">
-            <span>Basket <strong>${money(top.basket)}</strong></span>
-            <span>Travel <strong>${money(travelCost)}</strong></span>
-            <span>${top.km.toFixed(1)} km</span>
-          </div>
-          <button type="button" class="winner-link" data-open-best-receipt>
-            See exact prices${compareCount > 1 ? ` · compare ${compareCount} shops` : ""}
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </button>
+          <span class="winner-dot" style="--shop:${top.shop.color}"></span>
+          <span>Best · <strong>${escapeHtml(top.shop.name)}</strong> · ~${money(top.basket)}</span>
         `;
       } else {
         els.winnerCard.hidden = true;
@@ -815,6 +890,89 @@
     } else {
       els.dockMeta.textContent = "List clear — add more anytime";
     }
+  }
+
+  function mapsLinkForShop(shop) {
+    const q = state.location
+      ? `${shop.name} near ${state.location.lat},${state.location.lng}`
+      : `${shop.name} supermarket UK`;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  }
+
+  function rememberHistory(text) {
+    const trimmed = text.trim().replace(/\s+/g, " ");
+    if (!trimmed) return;
+    const key = normKey(trimmed);
+    state.history = [trimmed, ...(state.history || []).filter((t) => normKey(t) !== key)].slice(0, 40);
+  }
+
+  function suggestionHits(query) {
+    const q = normalize(query);
+    const onList = new Set(state.items.map((i) => normalize(i.text)));
+    const hits = [];
+
+    for (const text of state.history || []) {
+      const n = normalize(text);
+      if (!n || onList.has(n)) continue;
+      if (!q || n.includes(q) || q.includes(n)) {
+        hits.push({ text, kind: "Recent", score: q ? (n.startsWith(q) ? 30 : 20) : 18 });
+      }
+    }
+
+    for (const item of catalog) {
+      const names = [item.label, item.key, ...(item.aliases || [])];
+      let best = 0;
+      let label = item.label;
+      for (const name of names) {
+        const n = normalize(name);
+        if (!n) continue;
+        if (!q) {
+          best = Math.max(best, 8);
+          continue;
+        }
+        if (n === q) best = Math.max(best, 40);
+        else if (n.startsWith(q) || normalize(item.label).startsWith(q)) best = Math.max(best, 28);
+        else if (n.includes(q) || q.includes(n)) best = Math.max(best, 16);
+      }
+      if (best && !onList.has(normalize(item.label))) {
+        hits.push({ text: item.label, kind: "Catalog", score: best });
+      }
+    }
+
+    hits.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
+    const seen = new Set();
+    return hits.filter((h) => {
+      const k = normalize(h.text);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    }).slice(0, 6);
+  }
+
+  function hideSuggestions() {
+    if (!els.suggestMenu) return;
+    els.suggestMenu.hidden = true;
+    els.suggestMenu.innerHTML = "";
+  }
+
+  function renderSuggestions() {
+    if (!els.suggestMenu || !els.input) return;
+    const q = els.input.value.trim();
+    const hits = suggestionHits(q);
+    if (!hits.length || document.activeElement !== els.input) {
+      hideSuggestions();
+      return;
+    }
+    els.suggestMenu.hidden = false;
+    els.suggestMenu.innerHTML = hits
+      .map(
+        (h) => `
+      <button type="button" class="suggest-option" role="option" data-suggest="${escapeHtml(h.text)}">
+        <span>${escapeHtml(h.text)}</span>
+        <small>${escapeHtml(h.kind)}</small>
+      </button>`
+      )
+      .join("");
   }
 
   function renderReceipt(shopId) {
@@ -982,6 +1140,10 @@
         </div>
         <p class="receipt-thanks">Thank you · Basket demo</p>
       </article>
+
+      <a class="nav-shop-btn" href="${escapeHtml(mapsLinkForShop(shop))}" target="_blank" rel="noopener noreferrer">
+        Navigate to ${escapeHtml(shop.name)}
+      </a>
     `;
   }
 
@@ -1081,17 +1243,29 @@
     updateCollabChrome();
   }
 
+  function autocorrectText(text) {
+    const cat = matchCatalog(text);
+    if (!cat) return text;
+    const n = normalize(text);
+    const names = [cat.key, cat.label, ...(cat.aliases || [])].map(normalize);
+    if (names.includes(n)) return cat.label;
+    return text;
+  }
+
   function addItem(text) {
     const trimmed = text.trim().replace(/\s+/g, " ");
     if (!trimmed) return;
+    const finalText = autocorrectText(trimmed);
     state.items.unshift({
       id: uid(),
-      text: trimmed,
+      text: finalText,
       done: false,
       createdAt: Date.now(),
       createdBy: state.clientId,
       createdByName: state.displayName || null,
     });
+    rememberHistory(finalText);
+    hideSuggestions();
     save();
     publishLive();
     render();
@@ -1333,9 +1507,24 @@
     els.input.focus();
   });
 
+  els.input?.addEventListener("input", () => renderSuggestions());
+  els.input?.addEventListener("focus", () => renderSuggestions());
+  els.input?.addEventListener("blur", () => {
+    setTimeout(() => hideSuggestions(), 120);
+  });
+  els.suggestMenu?.addEventListener("mousedown", (e) => e.preventDefault());
+  els.suggestMenu?.addEventListener("click", (e) => {
+    const opt = e.target.closest("[data-suggest]");
+    if (!opt) return;
+    addItem(opt.dataset.suggest);
+    els.input.value = "";
+    els.input.focus();
+  });
+
   els.whereBtn.addEventListener("click", () => openBestReceipt());
   els.settingsBtn.addEventListener("click", () => openSheet("settings-sheet"));
   els.inviteBtn?.addEventListener("click", () => openSheet("invite-sheet"));
+  els.winnerCard?.addEventListener("click", () => openBestReceipt());
 
   function closeFilterMenu() {
     if (!els.filterMenu) return;
