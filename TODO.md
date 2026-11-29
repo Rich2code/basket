@@ -20,6 +20,7 @@ Working list for Richard + Cursor. Check items off as we ship them.
 - [ ] **Home with lists?** — landing / home that holds multiple lists (Weekly, BBQ, etc.) instead of one forever-list
 - [ ] **Real shop coverage** — use actual nearby store locations / branches, not only demo shop assumptions
 - [x] **Live / better price data** — public Trolley overlay for confident Tesco/Aldi/Asda matches (Lidl still weak)
+- [x] **Huge open catalog** — ~10k UK grocery products from open supermarket price data (+ curated staples)
 - [ ] **Real shop distances** — Maps / Places / routing, not demo km
 - [x] **Map more minimal** — quieter pins / calmer map frame (more polish still welcome)
 - [x] Share list with someone else (PeerJS invite links + live sync)

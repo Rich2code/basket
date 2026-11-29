@@ -13,7 +13,8 @@ window.BasketMapRange = (() => {
     asda: 135,
     tesco: 198,
     sainsburys: 255,
-    waitrose: 318,
+    morrisons: 300,
+    waitrose: 330,
   };
 
   const FALLBACK = { lat: 51.5074, lng: -0.1278 }; // London if no GPS yet

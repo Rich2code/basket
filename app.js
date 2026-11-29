@@ -457,25 +457,78 @@
     return s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   }
 
+  // Fast lookup over the huge catalog (exact + prefix buckets)
+  const catalogIndex = (() => {
+    const exact = new Map();
+    const byPrefix = new Map();
+    const staples = catalog.slice(0, 80);
+    for (const item of catalog) {
+      const names = [item.key, item.label, ...(item.aliases || [])]
+        .map((x) => normalize(String(x || "")))
+        .filter(Boolean);
+      for (const name of names) {
+        if (!exact.has(name)) exact.set(name, item);
+        const p = name.slice(0, 3);
+        if (p.length < 2) continue;
+        let bucket = byPrefix.get(p);
+        if (!bucket) {
+          bucket = [];
+          byPrefix.set(p, bucket);
+        }
+        bucket.push({ name, item });
+      }
+    }
+    return { exact, byPrefix, staples };
+  })();
+
   function matchCatalog(text) {
     const n = normalize(text);
     if (!n) return null;
-    let best = null;
-    let bestScore = 0;
-    for (const item of catalog) {
-      const names = [item.key, item.label, ...(item.aliases || [])].map(normalize);
-      for (const name of names) {
+    const exact = catalogIndex.exact.get(n);
+    if (exact) return exact;
+
+    const pool = [];
+    const seen = new Set();
+    const addBucket = (p) => {
+      const bucket = catalogIndex.byPrefix.get(p);
+      if (!bucket) return;
+      for (const row of bucket) {
+        const id = row.item.key + "|" + row.name;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        pool.push(row);
+      }
+    };
+    addBucket(n.slice(0, 3));
+    if (n.length >= 4) addBucket(n.slice(0, 4));
+
+    // Always check curated staples for short everyday queries
+    for (const item of catalogIndex.staples) {
+      for (const raw of [item.key, item.label, ...(item.aliases || [])]) {
+        const name = normalize(String(raw || ""));
         if (!name) continue;
-        if (n === name || n.includes(name) || name.includes(n)) {
-          const score = name.length / Math.max(n.length, name.length) + (n === name ? 2 : 0);
-          if (score > bestScore) {
-            bestScore = score;
-            best = item;
-          }
-        }
+        const id = item.key + "|" + name;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        pool.push({ name, item });
       }
     }
-    return best;
+
+    let best = null;
+    let bestScore = 0;
+    for (const { name, item } of pool) {
+      if (!(n === name || n.includes(name) || name.includes(n) || name.startsWith(n) || n.startsWith(name))) {
+        continue;
+      }
+      const score =
+        name.length / Math.max(n.length, name.length) +
+        (n === name ? 2 : name.startsWith(n) || n.startsWith(name) ? 1 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = item;
+      }
+    }
+    return bestScore >= 0.34 ? best : null;
   }
 
   function resolvedTheme() {
@@ -941,10 +994,17 @@
       }
     }
 
-    for (const item of catalog) {
+    const poolItems = new Set(catalogIndex.staples);
+    if (q.length >= 2) {
+      const bucket = catalogIndex.byPrefix.get(q.slice(0, 3)) || [];
+      for (const row of bucket.slice(0, 80)) poolItems.add(row.item);
+    } else {
+      catalog.slice(0, 40).forEach((item) => poolItems.add(item));
+    }
+
+    for (const item of poolItems) {
       const names = [item.label, item.key, ...(item.aliases || [])];
       let best = 0;
-      let label = item.label;
       for (const name of names) {
         const n = normalize(name);
         if (!n) continue;
@@ -963,12 +1023,14 @@
 
     hits.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
     const seen = new Set();
-    return hits.filter((h) => {
-      const k = normalize(h.text);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    }).slice(0, 6);
+    return hits
+      .filter((h) => {
+        const k = normalize(h.text);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, 8);
   }
 
   function hideSuggestions() {
