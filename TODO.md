@@ -7,7 +7,16 @@ Working list for Richard + Cursor. Check items off as we ship them.
 - [ ] **Navigate to shop** — button that opens maps/directions to the recommended (or chosen) shop
 - [ ] **Autocorrect** — suggest / fix item names against the grocery catalog while typing
 - [ ] **Suggestions when adding** — typeahead / recent / catalog picks as you add an item
+- [ ] **History-based suggestions** — suggest items from what this user (or list) has added before, not only catalog
 - [ ] **Quantity — “how much?”** — when adding, ask amount (e.g. 2, 500g, 1 pint). Exact UX TBD
+- [ ] **Check-off slide animation** — ticked item pops out, then slides past the open rows down to the checked stack at the bottom
+- [ ] **Swipe to delete** — swipe list rows to remove (keep tap-delete as fallback)
+- [ ] **Real shop logos** — replace placeholder/text shop marks with proper brand logos
+- [ ] **Receipt dock stands out** — primary CTA stronger (type, weight, contrast) so “go get the answer” is obvious
+- [ ] **Best shop stands out** — surface the overall winner clearly on the list/dock; keep row-level prices quiet. Exact £ / diffs live on Receipt
+- [ ] **Receipt shop picker ranked** — when switching shops on the receipt, order best → worst by overall score (price + distance + transport + prefs, same ranking as recommendations)
+- [ ] **Remove Receipt from top bar** — dock (and/or in-flow) is enough; header stays invite + settings
+- [ ] **Home with lists?** — landing / home that holds multiple lists (Weekly, BBQ, etc.) instead of one forever-list
 - [ ] Live / better price data (beyond demo catalog)
 - [ ] Real shop distances (Maps / Places), not demo km
 - [x] Share list with someone else (PeerJS invite links + live sync)

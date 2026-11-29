@@ -375,6 +375,79 @@ html[data-theme="dark"] .brand-mark {
   line-height: 1.25;
 }
 
+.winner-card {
+  margin-top: 12px;
+  padding: 16px 16px 14px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--ink) 8%, var(--surface-strong)), var(--surface));
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--shadow);
+  animation: rise 0.35s ease both;
+}
+
+.winner-label {
+  margin: 0 0 8px;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.winner-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.winner-name {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.winner-sub {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.winner-dot {
+  width: 14px;
+  height: 14px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--shop, var(--highlight));
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--shop, var(--highlight)) 18%, transparent);
+  flex-shrink: 0;
+}
+
+.winner-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 12px;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+
+.winner-stats strong {
+  color: var(--ink);
+  font-weight: 750;
+}
+
+.winner-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
 .add-bar {
   display: flex;
   gap: 10px;
@@ -572,30 +645,44 @@ html[data-theme="dark"] .brand-mark {
   align-items: flex-start;
   gap: 2px;
   width: 100%;
-  padding: 16px 20px;
-  border-radius: 20px;
+  padding: 18px 20px;
+  border-radius: 22px;
   background: var(--accent);
   color: var(--accent-fg);
   box-shadow: var(--shadow);
   text-align: left;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.dock-primary::after {
+  content: "";
+  position: absolute;
+  inset: auto -15% -35% auto;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--highlight) 32%, transparent), transparent 68%);
+  pointer-events: none;
 }
 
 .dock-primary:active {
   transform: scale(0.985);
+  box-shadow: 0 14px 36px rgba(20, 18, 14, 0.18);
 }
 
 .dock-label {
   font-family: var(--display);
   font-weight: 750;
-  font-size: 1.08rem;
+  font-size: 1.16rem;
   letter-spacing: -0.02em;
 }
 
 .dock-meta {
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   color: color-mix(in srgb, var(--accent-fg) 70%, var(--highlight));
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .dock-ghost {
@@ -842,6 +929,43 @@ html[data-theme="dark"] .brand-mark {
   max-width: 360px;
   margin: 0 auto 14px;
   z-index: 2;
+}
+
+.receipt-best-banner {
+  max-width: 360px;
+  margin: 0 auto 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface-strong));
+  border: 1px solid var(--surface-border);
+}
+
+.receipt-best-label {
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.receipt-best-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.receipt-best-row strong {
+  font-family: var(--display);
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.receipt-best-row span {
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  text-align: right;
 }
 
 .shop-switch-btn {

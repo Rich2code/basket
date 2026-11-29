@@ -48,11 +48,11 @@
     form: $("#add-form"),
     input: $("#item-input"),
     summary: $("#summary-text"),
+    winnerCard: $("#winner-card"),
     dock: $("#dock"),
     dockMeta: $("#dock-meta"),
     whereBtn: $("#where-btn"),
     clearDone: $("#clear-done-btn"),
-    shopsBtn: $("#shops-btn"),
     settingsBtn: $("#settings-btn"),
     receiptContent: $("#receipt-content"),
     shopPrefs: $("#shop-prefs"),
@@ -763,20 +763,52 @@
     const total = state.items.length;
     const open = state.items.filter((i) => !i.done).length;
     const done = total - open;
+    const rec = open > 0 ? buildRecommendations() : null;
+    const top = rec?.rankings?.find((r) => r.covered > 0) || null;
 
     if (!total) els.summary.textContent = "Nothing yet — add what you need.";
     else if (!open) els.summary.textContent = "All done. Nice one.";
+    else if (top) els.summary.textContent = `${open} item${open === 1 ? "" : "s"} to get · ${top.shop.name} looks best overall`;
     else if (done) els.summary.textContent = `${open} left · ${done} checked`;
     else els.summary.textContent = `${open} item${open === 1 ? "" : "s"} to get`;
 
     els.dock.hidden = total === 0;
     els.clearDone.hidden = done === 0;
+    if (els.winnerCard) {
+      if (top) {
+        const totalWithTravel = top.score;
+        const travelCost = Math.max(0, top.score - top.basket);
+        const compareCount = rec.rankings.filter((r) => r.covered > 0).length;
+        els.winnerCard.hidden = false;
+        els.winnerCard.innerHTML = `
+          <p class="winner-label">Best overall shop</p>
+          <div class="winner-main">
+            <div>
+              <p class="winner-name">${escapeHtml(top.shop.name)}</p>
+              <p class="winner-sub">Based on basket, distance, and ${escapeHtml(state.transport)}</p>
+            </div>
+            <span class="winner-dot" style="--shop:${top.shop.color}"></span>
+          </div>
+          <div class="winner-stats">
+            <span>Basket <strong>${money(top.basket)}</strong></span>
+            <span>Travel <strong>${money(travelCost)}</strong></span>
+            <span>${top.km.toFixed(1)} km</span>
+          </div>
+          <button type="button" class="winner-link" data-open-best-receipt>
+            See exact prices${compareCount > 1 ? ` · compare ${compareCount} shops` : ""}
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        `;
+      } else {
+        els.winnerCard.hidden = true;
+        els.winnerCard.innerHTML = "";
+      }
+    }
 
     if (open > 0) {
-      const rec = buildRecommendations();
-      const top = rec.rankings.find((r) => r.covered > 0);
       if (top) {
-        els.dockMeta.textContent = `${top.shop.name} · ~${money(top.basket)} · tap for receipt`;
+        const count = rec.rankings.filter((r) => r.covered > 0).length;
+        els.dockMeta.textContent = `${top.shop.name} looks best overall · ${count > 1 ? "tap to compare" : `~${money(top.basket)}`}`;
       } else {
         els.dockMeta.textContent = "Add known groceries for price tips";
       }
@@ -858,14 +890,15 @@
       .map((r, i) => {
         const selected = r.shop.id === shop.id;
         const delta = +(r.basket - (ranked[0]?.basket || 0)).toFixed(2);
-        const deltaLabel = i === 0 ? "best" : delta > 0 ? `+${money(delta)}` : money(delta);
+        const totalDelta = +(r.score - (ranked[0]?.score || 0)).toFixed(2);
+        const deltaLabel = i === 0 ? "best overall" : totalDelta > 0 ? `+${money(totalDelta)} overall` : money(totalDelta);
         return `
           <button type="button" class="shop-menu-item${selected ? " is-on" : ""}" data-pick-shop="${r.shop.id}" role="option" aria-selected="${selected}">
             <span class="shop-menu-left">
               <span class="rank-dot" style="background:${r.shop.color}"></span>
               <span>
                 <strong>${escapeHtml(r.shop.name)}</strong>
-                <small>${r.km.toFixed(1)} km${r.clubOn ? " · club" : ""}</small>
+                <small>#${i + 1} overall · ${r.km.toFixed(1)} km${r.clubOn ? " · club" : ""}</small>
               </span>
             </span>
             <span class="shop-menu-right">
@@ -911,7 +944,19 @@
           ? `<p class="receipt-vs is-best">Best overall in your range</p>`
           : "";
 
+    const heroHtml =
+      ranked[0]
+        ? `<div class="receipt-best-banner">
+            <p class="receipt-best-label">Best overall right now</p>
+            <div class="receipt-best-row">
+              <strong>${escapeHtml(ranked[0].shop.name)}</strong>
+              <span>${money(ranked[0].basket)} · ${ranked[0].km.toFixed(1)} km</span>
+            </div>
+          </div>`
+        : "";
+
     els.receiptContent.innerHTML = `
+      ${heroHtml}
       <div class="shop-switch">
         <button type="button" class="shop-switch-btn" id="shop-switch-btn" aria-expanded="false" aria-haspopup="listbox">
           <span class="shop-switch-name">${escapeHtml(shop.name)}</span>
@@ -1289,7 +1334,6 @@
   });
 
   els.whereBtn.addEventListener("click", () => openBestReceipt());
-  els.shopsBtn.addEventListener("click", () => openBestReceipt());
   els.settingsBtn.addEventListener("click", () => openSheet("settings-sheet"));
   els.inviteBtn?.addEventListener("click", () => openSheet("invite-sheet"));
 
@@ -1322,6 +1366,10 @@
     if (!els.filterMenu || els.filterMenu.hidden) return;
     if (e.target.closest(".filter-wrap")) return;
     closeFilterMenu();
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-open-best-receipt]")) return;
+    openBestReceipt();
   });
   els.openInviteBtn?.addEventListener("click", () => openSheet("invite-sheet"));
   els.leaveListBtn?.addEventListener("click", () => leaveInvite());

@@ -49,11 +49,6 @@
             <path d="M18 12v6M15 15h6"/>
           </svg>
         </button>
-        <button type="button" class="icon-btn" id="shops-btn" aria-label="Receipt">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M7 3h10l1 18-3-1.5L12 21l-3-1.5L6 21 7 3Z"/>
-          </svg>
-        </button>
         <button type="button" class="icon-btn" id="settings-btn" aria-label="Settings">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
             <path d="M10.3 2.1h3.4l.5 2.2c.5.2 1 .4 1.4.8l2.1-.7 1.7 2.9-1.6 1.4c.1.5.1 1 .1 1.5s0 1-.1 1.5l1.6 1.4-1.7 2.9-2.1-.7c-.4.3-.9.6-1.4.8l-.5 2.2h-3.4l-.5-2.2a7 7 0 0 1-1.4-.8l-2.1.7-1.7-2.9 1.6-1.4a7 7 0 0 1-.1-1.5c0-.5 0-1 .1-1.5L4.6 7.3l1.7-2.9 2.1.7c.4-.3.9-.6 1.4-.8l.5-2.2Z"/>
@@ -81,6 +76,7 @@
         </div>
         <p class="summary" id="summary-text">Nothing yet — add what you need.</p>
         <p class="collab-line" id="collab-line" hidden></p>
+        <div class="winner-card" id="winner-card" hidden></div>
       </section>
 
       <form class="add-bar" id="add-form" autocomplete="off">
@@ -110,7 +106,7 @@
 
       <div class="dock" id="dock" hidden>
         <button type="button" class="dock-primary" id="where-btn">
-          <span class="dock-label">Receipt</span>
+          <span class="dock-label">See exact prices</span>
           <span class="dock-meta" id="dock-meta">See your basket total</span>
         </button>
         <button type="button" class="dock-ghost" id="clear-done-btn" hidden>Clear checked</button>
