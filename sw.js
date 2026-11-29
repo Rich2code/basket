@@ -1,4 +1,4 @@
-const CACHE = "basket-v12";
+const CACHE = "basket-v13";
 const ASSETS = [
   "./",
   "./index.html",
