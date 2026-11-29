@@ -12,13 +12,16 @@ Working list for Richard + Cursor. Check items off as we ship them.
 - [ ] **Check-off slide animation** — ticked item pops out, then slides past the open rows down to the checked stack at the bottom
 - [ ] **Swipe to delete** — swipe list rows to remove (keep tap-delete as fallback)
 - [ ] **Real shop logos** — replace placeholder/text shop marks with proper brand logos
+- [ ] **List-first hierarchy** — keep Basket feeling like a perfect shopping list first; shop advice should help without overpowering the list
 - [ ] **Receipt dock stands out** — primary CTA stronger (type, weight, contrast) so “go get the answer” is obvious
 - [ ] **Best shop stands out** — surface the overall winner clearly on the list/dock; keep row-level prices quiet. Exact £ / diffs live on Receipt
 - [ ] **Receipt shop picker ranked** — when switching shops on the receipt, order best → worst by overall score (price + distance + transport + prefs, same ranking as recommendations)
 - [ ] **Remove Receipt from top bar** — dock (and/or in-flow) is enough; header stays invite + settings
 - [ ] **Home with lists?** — landing / home that holds multiple lists (Weekly, BBQ, etc.) instead of one forever-list
-- [ ] Live / better price data (beyond demo catalog)
-- [ ] Real shop distances (Maps / Places), not demo km
+- [ ] **Real shop coverage** — use actual nearby store locations / branches, not only demo shop assumptions
+- [ ] **Live / better price data** — move beyond demo catalog where possible
+- [ ] **Real shop distances** — Maps / Places / routing, not demo km
+- [ ] **Map more minimal** — cleaner, calmer map UI with less visual noise and more product feel
 - [x] Share list with someone else (PeerJS invite links + live sync)
 - [ ] Durable cloud sync later (optional; invites work without accounts now)
 - [ ] Rename repo / brand if Basket doesn’t stick
