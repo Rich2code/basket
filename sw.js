@@ -1,9 +1,10 @@
-const CACHE = "basket-v9";
+const CACHE = "basket-v10";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./live-data.js",
   "./data.js",
   "./map-range.js",
   "./sync.js",

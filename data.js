@@ -1,5 +1,7 @@
 /** Demo UK grocery catalog + shops. Prices are illustrative for the MVP. */
 window.BASKET_DATA = (() => {
+  const live = window.BASKET_LIVE_DATA || {};
+  const priceOverrides = live.priceOverrides || {};
   const shops = [
     { id: "aldi", name: "Aldi", color: "#00205B", club: false },
     { id: "lidl", name: "Lidl", color: "#0050AA", club: false },
@@ -72,5 +74,13 @@ window.BASKET_DATA = (() => {
     waitrose: 0.92,
   };
 
-  return { shops, defaultDistances, catalog, clubMult };
+  const mergedCatalog = catalog.map((item) => ({
+    ...item,
+    prices: {
+      ...item.prices,
+      ...(priceOverrides[item.key] || {}),
+    },
+  }));
+
+  return { shops, defaultDistances, catalog: mergedCatalog, clubMult };
 })();
