@@ -1201,6 +1201,29 @@
     }
   }
 
+  let receiptLoadToken = 0;
+
+  function showPriceLoading(target = "receipt") {
+    if (target === "receipt" && els.receiptContent) {
+      els.receiptContent.innerHTML = `
+        <div class="price-loading" role="status" aria-live="polite">
+          <span class="price-loading-spin" aria-hidden="true"></span>
+          <p>Loading prices…</p>
+        </div>`;
+    }
+    if (target === "dock" && els.dockMeta) {
+      els.dockMeta.classList.add("is-loading");
+      els.dockMeta.textContent = "Loading prices…";
+    }
+    if (target === "winner" && els.winnerCard && !els.winnerCard.hidden) {
+      els.winnerCard.classList.add("is-loading");
+      els.winnerCard.innerHTML = `
+        <span class="price-loading-spin" aria-hidden="true"></span>
+        <span>Loading prices…</span>
+      `;
+    }
+  }
+
   function openSheet(id) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -1211,7 +1234,7 @@
       updateCollabChrome();
       requestAnimationFrame(() => settingsMap?.invalidate());
     }
-    if (id === "receipt-sheet") renderReceipt(state.receiptShopId);
+    if (id === "receipt-sheet") loadReceipt(state.receiptShopId);
     if (id === "invite-sheet") renderInvite();
   }
 
@@ -1231,14 +1254,44 @@
     openReceipt(top?.shop.id || state.receiptShopId || null);
   }
 
+  function loadReceipt(shopId) {
+    const token = ++receiptLoadToken;
+    showPriceLoading("receipt");
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (token !== receiptLoadToken) return;
+        renderReceipt(shopId);
+      }, 180);
+    });
+  }
+
   function openReceipt(shopId) {
     state.receiptShopId = shopId || null;
     save();
+    const sheet = document.getElementById("receipt-sheet");
+    if (sheet && !sheet.hidden) {
+      loadReceipt(state.receiptShopId);
+      return;
+    }
     openSheet("receipt-sheet");
   }
 
   function render() {
     renderList();
+    const hasOpen = state.items.some((i) => !i.done);
+    if (hasOpen) {
+      showPriceLoading("dock");
+      if (els.winnerCard && !els.winnerCard.hidden) showPriceLoading("winner");
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          renderSummary();
+          els.dockMeta?.classList.remove("is-loading");
+          els.winnerCard?.classList.remove("is-loading");
+          updateCollabChrome();
+        }, 140);
+      });
+      return;
+    }
     renderSummary();
     updateCollabChrome();
   }

@@ -957,6 +957,52 @@ html[data-theme="dark"] .brand-mark {
   line-height: 1.4;
 }
 
+.price-loading {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  min-height: 180px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.price-loading p {
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.price-loading-spin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-top-color: var(--ink);
+  animation: spin 0.7s linear infinite;
+}
+
+.dock-meta.is-loading,
+.winner-chip.is-loading {
+  opacity: 0.78;
+}
+
+.winner-chip.is-loading {
+  gap: 10px;
+}
+
+.winner-chip .price-loading-spin {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Shop switcher on receipt */
 .shop-switch {
   position: relative;
